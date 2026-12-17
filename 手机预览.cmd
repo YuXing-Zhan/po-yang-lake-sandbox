@@ -1,0 +1,1 @@
+@echo off\r\nchcp 65001 >nul\r\ncd /d "%~dp0"\r\nnode tools\phone.mjs\r\nif errorlevel 1 pause\r\n

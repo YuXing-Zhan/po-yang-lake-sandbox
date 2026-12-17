@@ -1,0 +1,28 @@
+# 依赖与构建缓存
+node_modules/
+.vite/
+__pycache__/
+*.pyc
+
+# 本地检查产出、测试截图与逐帧渲染
+检查/
+成片/
+恢复点/
+
+# 本地导出的编码工具缓存（体积很大，可用 README 中的命令重新安装）
+临时工具/
+
+# 仅衔接本地制作流程的辅助脚本
+tools/backup.py
+tools/deliver.py
+tools/status.py
+
+# 临时文件与系统文件
+*.tmp
+*.partial
+*.log
+*.zip
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

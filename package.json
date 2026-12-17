@@ -1,0 +1,29 @@
+{
+  "name": "po-yang-lake-sandbox",
+  "version": "1.0.0",
+  "private": true,
+  "description": "鄱阳湖 · 春洲静水：用 Three.js 程序化生成的湿地三维生态切片",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "publish": "node build.mjs --publish",
+    "measure": "node tools/geometry.mjs",
+    "verify:desktop": "node tools/verify.mjs desktop",
+    "verify:phone": "node tools/verify.mjs phone",
+    "verify:edge": "node tools/verify.mjs edge",
+    "phone": "node tools/phone.mjs",
+    "movie:lake": "node tools/movie.mjs lake",
+    "movie:bay": "node tools/movie.mjs bay"
+  },
+  "dependencies": {
+    "qrcode-terminal": "0.12.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "playwright": "1.66.0",
+    "vite": "8.4.4"
+  }
+}
