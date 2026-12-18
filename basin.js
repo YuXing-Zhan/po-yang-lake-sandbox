@@ -163,6 +163,14 @@ function swimmer(scene,deep,scale,jumps=false){
     p.y+=.004*sin(wave-.62)*along;
     tint=color*(1.+.087*cos(2.*wave)*abs(normal.z));
   `)
+  // A travelling silver flash follows the turn of the lateral scales.
+  if(!deep)fish.material.fragmentShader=fish.material.fragmentShader.replace('vec3 c=value*tint*brightness;',`
+    vec3 c=value*tint*brightness;
+    float glint=pow(max(.0,dot(reflect(-solar,n),eye)),16.);
+    float flank=smoothstep(.16,.64,tint.g)*smoothstep(.11,.91,ndv);
+    c+=flank*(.071+glint*.51)*vec3(.84,1.,.968)*(.45+.55*s);
+    c+=vec3(.058,.075,.056)*flank*smoothstep(-.05,.104,world.y);
+  `)
   root.rotation.order='YZX'
   return {root,swim}
 }
@@ -199,7 +207,7 @@ function fish(scene,school,offset,dy,sz,speed,phase){
 // Each jump is the middle of a continuous swimming path. The ballistic
 // portion connects to a decelerating dive with matching first derivatives.
 function leap(scene,index,cx,cz,heading,peak,radius,duration){
-  const {root,swim}=swimmer(scene,false,index?.955:1.02,true)
+  const {root,swim}=swimmer(scene,false,index?1.014:1.097,true)
   root.name='翘嘴鲌 · 破水'
   const half=duration*.5,g=9.8,depth=.324,brake=3*depth/(g*half)
   const path=d=>{
@@ -239,8 +247,8 @@ function leap(scene,index,cx,cz,heading,peak,radius,duration){
 
 function splash(scene,origin,heading,gain){
   const drops=new Shapes()
-  for(let k=0;k<17;k++){
-    const s=(.009+.014*(.5+.5*cos(k*4.08)))*gain
+  for(let k=0;k<29;k++){
+    const s=(.004+.014*(.5+.5*cos(k*4.08))**1.74)*gain
     drops.oval([0,0,0],[s,s*1.44,s],k%3===1?0xf9fff5:0x97e9e9,1,0,k+.5)
   }
   const spray=drops.finish(scene,{name:'跃水 · 水珠',cast:false,reflect:false,lightness:1.51})
@@ -249,38 +257,50 @@ function splash(scene,origin,heading,gain){
   spray.material.uniforms.age=age
   spray.material.vertexShader='uniform float age;\n'+spray.material.vertexShader.replace(/float gust=[\s\S]*?tint=color;/,`
     float a=2.4*bend;
-    float speed=.386+.474*(.5+.5*sin(18.2*bend));
-    float v=(.72+1.06*(.5+.5*cos(bend*4.28)))*${gain.toFixed(2)};
-    float elapsed=max(0.,age-.009*mod(bend,4.));
+    float speed=.454+.864*(.5+.5*sin(18.2*bend));
+    float v=(.675+1.319*(.5+.5*cos(bend*4.28)))*${gain.toFixed(2)};
+    float elapsed=max(0.,age-.011*mod(bend,4.));
     float lift=v*elapsed-4.90*elapsed*elapsed;
     p*=smoothstep(.0,.023,lift);
+    p.y*=.71+.39*abs(v-9.8*elapsed);
     p.xz+=elapsed*(speed*vec2(cos(a),sin(a))+.22*vec2(${cos(heading).toFixed(4)},${sin(heading).toFixed(4)}));
     p.y+=.007+max(0.,lift);
     tint=color;
   `)
-  // Shallow, broken crown with an irregular rim and a rapid collapse.
-  const ring=new Shapes(),n=45
+  // A curved sheet expands along the entry vector. Low sectors break early,
+  // leaving beads above a thin, bright, irregular water line.
+  const ring=new Shapes(),n=64
+  const aim=vec(cos(heading),0,sin(heading))
+  const height=a=>(.031+.081*(.5+.5*cos(7*a))**2+.064*(.5+.5*cos(a*11+.6))**3)
+    *(.72+.47*(.5+.5*cos(a-heading-.5)))*gain
   for(let i=0;i<=n;i++){
     const a=tau*i/n
-    const h=.07+(.057+.104*sin(a*5)**4)*(.5+.5*cos(a*9))
-    const inner=vec(cos(a)*.071,0,sin(a)*.071)
-    const outer=vec(cos(a)*.169,h*gain,sin(a)*.169)
-    const x=ring.pt(inner,0x4cdddb)
-    ring.pt(outer,0xecfff5)
-    if(i&&i%7!==4)ring.i.push(x-2,x,x-1,x,x+1,x-1)
+    const h=height(a)
+    const extent=.124+.071*(.5+.5*cos(a-heading))+.014*sin(5*a)
+    const p=(r,y)=>vec(cos(a)*r,h*y,sin(a)*r)
+    const x=ring.pt(p(extent*.63,-.25),0x3aacae)
+    ring.pt(p(extent*.73,.39),0x65c8d3)
+    ring.pt(p(extent*.98,.91),0xd9ffff)
+    ring.pt(p(extent,1.),0xffffff)
+    if(!i)continue
+    ring.i.push(x-4,x,x-3,x,x+1,x-3)
+    if(i%11===4||h<.037*gain)continue
+    ring.i.push(x-3,x+1,x-2,x+1,x+2,x-2, x-2,x+2,x-1,x+2,x+3,x-1)
   }
-  const lip=ring.finish(scene,{name:'跃水 · 水冠',cast:false,reflect:false,lightness:1.56})
+  const lip=ring.finish(scene,{name:'跃水 · 水冠',cast:false,reflect:false,lightness:1.31})
   lip.position.copy(origin)
   lip.material.transparent=true;lip.material.depthWrite=false;lip.renderOrder=6
-  lip.material.fragmentShader=lip.material.fragmentShader.replace('vec4(c,1.)','vec4(c,.73)')
+  lip.material.forceSinglePass=true
+  lip.material.fragmentShader=lip.material.fragmentShader.replace('vec4(c,1.)','vec4(c,.19+.62*smoothstep(.26,.91,tint.r))')
   return t=>{
     age.value=t
     spray.visible=t<.46
-    lip.visible=t<.231
+    lip.visible=t<.276
     if(!lip.visible)return
-    const f=t/.231,r=.36+f*1.12
-    lip.scale.set(r,Math.max(.001,sin(PI*f)**1.27),r)
-    lip.position.y=.003-.02*f*f*f
+    const f=t/.276,r=.31+f*1.19
+    lip.scale.set(r,Math.max(.001,sin(PI*f)**1.07),r)
+    lip.position.copy(origin).addScaledVector(aim,.064*f)
+    lip.position.y=.006-.045*f*f*f
   }
 }
 export function basin(scene,lake){

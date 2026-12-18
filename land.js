@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {lakeBrush} from './waterlight.js'
 import {carpet} from './carpet.js'
 import { banks } from './banks.js'
 import { shadows,illumination } from './lights.js'
@@ -10,7 +11,7 @@ export function rand(){seed=seed*16807%2147483647;return seed/2147483647}
 export const vec=(...v)=>new T.Vector3(...v)
 // The initial 10 × 7.3 unit shore stays in place within a 20 × 14.6 unit floodplain.
 export const WIDTH=10, DEPTH=7.30, CENTER=-3.65, FRONT=CENTER+DEPTH, BACK=CENTER-DEPTH, BOTTOM=-3.05, Z_SCALE=WIDTH/DEPTH
-export const uniforms={...illumination,drip:{value:new T.Vector3(0,0,-8)},tuftMask:{value:carpet()}, duckHeading:{value:[new T.Vector4(),new T.Vector4()]},splashes:{value:Array.from({length:4},()=>new T.Vector4(0,0,10,0))},duck0:{value:new T.Vector2()},duck1:{value:new T.Vector2()},feet:{value:Array.from({length:4},()=>new T.Vector4(0,0,0,0))},clockSec:{value:0},tide:{value:0},rise:{value:0},wake:{value:new T.Vector3(0,0,-20)},bill:{value:new T.Vector3(0,0,-20)}}
+export const uniforms={...illumination,impulses:{value:Array.from({length:3},()=>vec(0,0,-20))},drip:{value:new T.Vector3(0,0,-8)},tuftMask:{value:carpet()}, duckHeading:{value:[new T.Vector4(),new T.Vector4()]},splashes:{value:Array.from({length:4},()=>new T.Vector4(0,0,10,0))},duck0:{value:new T.Vector2()},duck1:{value:new T.Vector2()},feet:{value:Array.from({length:4},()=>new T.Vector4(0,0,0,0))},clockSec:{value:0},tide:{value:0},rise:{value:0},wake:{value:new T.Vector3(0,0,-20)},bill:{value:new T.Vector3(0,0,-20)}}
 
 // The low swale connects the sheltered backwater to the feeding shelf.
 // Each station describes lateral position, half-width and water depth.
@@ -240,7 +241,7 @@ export function terrain(scene){
         vec3 bed=mix(vec3(.153,.49,.24),vec3(.007,.135,.146),smoothstep(.17,1.91,d));
         color=mix(color,bed,smoothstep(-.01,.20,d)*.925);
         color*=.84+.18*net.y;
-        color+=vec3(.091,.198,.12)*net.x*smoothstep(.01,.21,d);
+        color+=vec3(.106,.184,.103)*net.x*smoothstep(.047,.391,d);
       }
       float direct=diffuseShadow(wp);
       color*=mix(vec3(.409,.635,.796),vec3(1.),direct);
@@ -266,10 +267,25 @@ export function terrain(scene){
 }
 
 export const waveGLSL=`
+    uniform vec3 impulses[3];
+    // All leaves, the four cut edges and the water surface share the same
+    // vertical displacement. The leading crest travels before the trailing one.
+    float impact(float age){
+      return .92*age+.116*sqrt(max(.0,age));
+    }
     float wave(vec2 p) {
       float t=clockSec*.62831853;
       float shelter=.58+.18*sin(p.x+.54*p.y+.16*sin(t))+.14*cos(1.61*p.y-.28*p.x);
-      return shelter*(.008*sin(3.9*p.x+5.8*p.y-2.*t)+.005*sin(9.3*p.y-2.4*p.x+2.*t)+.002*cos(13.*p.y+p.x*7.-t*3.));
+      float lift=.0;
+      for(int i=0;i<3;i++){
+        vec3 tap=impulses[i];
+        float age=clockSec-tap.z;
+        if(age>.0&&age<2.65){
+          float gap=length(p*vec2(1.,1.369863)-tap.xy)-impact(age);
+          lift+=.024*sin(30.*gap)*exp(-38.*gap*gap)*smoothstep(.0,.061,age)*(1.-smoothstep(.09,2.64,age));
+        }
+      }
+      return lift+shelter*(.008*sin(3.9*p.x+5.8*p.y-2.*t)+.005*sin(9.3*p.y-2.4*p.x+2.*t)+.002*cos(13.*p.y+p.x*7.-t*3.));
     }
 `
 function water(scene,g,rim){
@@ -280,7 +296,7 @@ function water(scene,g,rim){
     uniform vec4 duckHeading[2];
     uniform vec4 feet[4];
     uniform vec4 splashes[4];
-    uniform vec2 mirrorSize;
+    uniform vec2 mirrorSize,reflectUV;
     uniform sampler2D mirrorMap;
     varying vec4 clipPos;
     varying vec3 vWorld;
@@ -297,37 +313,47 @@ function water(scene,g,rim){
         gl_Position=clipPos;}
     `,
     fragmentShader:common+`
+    ${lakeBrush}
     void main(){
       float time=clockSec*.62831853;
       float depth=p.y-h;
       if(depth<-.008)discard;
       vec2 q=p.xz;
       vec2 world=vWorld.xz;
-      float gust=.5+.5*sin(dot(world,vec2(2.6,1.9))-time*2.);
-      float l=sin(q.x*6.+q.y*23.+time*2.+sin(q.x*3.-time)*1.82+2.5*gust)
-            +sin(q.x*3.-q.y*17.+time*3.+1.05*sin(q.y*5.+time+q.x));
-      float w=sin(q.x*2.+q.y*4.+time)+cos(q.x*2.4-q.y*2.2+time);
+      vec4 crease=ripples(world,time);
+      float gust=crease.w;
+      float l=crease.z*2.;
+      float w=sin(q.x*1.46+q.y*3.1+time)+cos(q.x*2.54-q.y*2.2+time);
       float paint=.5+.5*cos(4.6*q.y+sin(q.x*1.68-2.*time)+w);
       float openWater=smoothstep(.03,.36,depth);
       float rimEdge=min(10.-abs(p.x),7.30-abs(p.z+3.65));
       float edge=(1.-smoothstep(0.,.014,rimEdge))*smoothstep(.13,.94,paint);
       float shore=(1.-smoothstep(.0,.038,abs(depth-.008)))*(.11+.59*paint)*smoothstep(-.66,.13,w);
       vec3 viewDir=normalize(vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]));
-      float fresnel=pow(1.-clamp(abs(viewDir.y),0.,1.),2.);
-      float lee=.53+.23*cos(world.y*1.31-.46*world.x-.17*sin(time))+.22*sin(.78*world.x+.61*world.y);
-      float running=mix(.16,1.,lee*openWater);
-
-      // Near-shore green, a cooler pool in open water and reflected light from
-      // suspended silt. The darkest band underneath the birds sets off the white.
-      vec3 color=mix(vec3(.129,.651,.408),vec3(.006,.356,.485),smoothstep(.02,1.27,depth));
-      color=mix(color,vec3(.017,.376,.329),.43*smoothstep(.14,.44,depth)*(1.-smoothstep(.54,1.24,depth)));
-      color+=vec3(.014,.046,.043)*(w*.34+l*.092+.26*paint);
-      color=mix(color,vec3(.25,.69,.72),.24*fresnel);
-      color+=irradianceAt(vWorld+vec3(0.,.12,0.)).rgb*vec3(.036,.104,.076);
+      float lee=.49+.26*cos(world.y*1.31-.46*world.x-.17*sin(time))+.22*sin(.78*world.x+.61*world.y);
+      float running=mix(.18,1.,(.37*gust+.63*lee)*openWater);
+      vec3 n=normalize(vec3(-crease.x*.086*running,1.,-crease.y*.104*running));
+      float grazing=1.-clamp(abs(dot(viewDir,n)),0.,1.);
+      float fresnel=grazing*grazing*(.58+.42*grazing);
       float dl=diffuseShadow(vWorld);
       float nearShelter=coverAt(vWorld).g;
-      color*=mix(vec3(.323,.609,.758),vec3(1.),dl)*mix(1.,.74,nearShelter);
-
+      // Sunlit, sandy shallows; jade channel; cobalt water above the cut.
+      vec3 bed=mix(vec3(.19,.695,.38),vec3(.003,.388,.37),smoothstep(.05,.50,depth));
+      vec3 color=mix(bed,vec3(.002,.303,.447),smoothstep(.35,1.92,depth));
+      color+=vec3(.012,.042,.044)*(w*.29+l*.133+.21*paint);
+      color+=irradianceAt(vWorld+vec3(0.,.12,0.)).rgb*vec3(.038,.134,.079);
+      color*=mix(vec3(.196,.531,.731),vec3(1.),dl)*mix(1.,.63,nearShelter);
+      // The cloud deck occupies a finite plane. Small normal changes move the
+      // reflected patch independently of the silhouette of a nearby bird.
+      vec3 skyRay=reflect(-viewDir,n);
+      vec2 vp=world+skyRay.xz*(4.6/max(.24,skyRay.y));
+      vec2 cirrus=fract((vp+cloudShift+vec2(36.,37.))*.0141);
+      vec3 vapor=texture2D(openings,cirrus).rgb;
+      float cloud=smoothstep(.15,.94,.48*vapor.r+.49*vapor.b);
+      vec3 sky=mix(vec3(.173,.531,.835),vec3(.625,.907,.902),cloud);
+      float golden=pow(max(.0,dot(skyRay,solar)),14.);
+      sky+=vec3(.33,.169,.043)*golden;
+      color=mix(color,sky,openWater*(.063+.334*fresnel)*(.69+.31*dl));
       // A footfall sends out a small independent ripple and leaves a soft mark
       // while the bird is standing. The bill rings are larger and slower.
       float footsteps=0.,contact=0.;
@@ -352,23 +378,37 @@ function water(scene,g,rim){
           float tail=front+.153;
           float fade=event.w*(1.-smoothstep(.05,1.92,t));
           float width=.011+.012*t;
-          float ring=1.-smoothstep(.001,width,abs(front));
-          float inner=1.-smoothstep(.001,width,abs(tail));
-          splash+=fade*(.94*ring+.46*inner)*(.81+.19*cos(23.*delta.x+9.*delta.y));
+          float ring=1.-smoothstep(.001,width,abs(front+.007*sin(17.*delta.y+13.18*delta.x)));
+          float inner=1.-smoothstep(.001,width,abs(tail+.01*cos(19.*delta.x-8.71*delta.y)));
+          splash+=fade*(.94*ring+.46*inner)*(.63+.37*cos(23.*delta.x+9.*delta.y));
           splash+=.62*fade*(1.-smoothstep(.004,.019,abs(tail+.11)))*smoothstep(.2,.55,t);
           gradient+=delta/max(dist,.01)*fade*(sin(front*27.)*exp(-32.*front*front)
             +.62*sin(tail*32.)*exp(-62.*tail*tail));
         }
       }
-      float r=length(world-wake.xy),t=clockSec-wake.z;
-      float touch=(1.-smoothstep(.001,.037,abs(sin((r-1.04*t)*12.)*.14)))
-        *(1.-smoothstep(.09,.69,abs(r-1.04*t)))*(1.-smoothstep(.1,2.65,t));
-      float d=length(world-bill.xy),front=d-.43*bill.z;
-      float ring=(1.-smoothstep(.001,.026,abs(front)))+.65*(1.-smoothstep(.001,.021,abs(front+.155)));
-      ring*=smoothstep(.0,.21,bill.z)*(1.-smoothstep(.46,2.55,bill.z));
-      float dropDistance=length(world-drip.xy)-.316*drip.z;
-      ring+=(1.-smoothstep(.001,.014,abs(dropDistance)))*smoothstep(.0,.07,drip.z)
-        *(1.-smoothstep(.04,.89,drip.z))*.73;
+      vec3 picked=vec3(.0);
+      for(int i=0;i<3;i++){
+        vec3 tap=impulses[i];
+        float t=clockSec-tap.z;
+        if(t>.0&&t<2.65){
+          vec2 deltaPick=world-tap.xy;
+          float r=impact(t);
+          vec3 wave=wavelet(deltaPick,r,.034,t,time)
+            +.69*wavelet(deltaPick,r-.156,.024,t-.117,time)
+            +.46*wavelet(deltaPick,r-.279,.022,t-.189,time);
+          gradient+=deltaPick/max(.001,length(deltaPick))*wave.z*1.71;
+          picked+=wave;
+        }
+      }
+      float touch=picked.r;
+      vec2 deltaBill=world-bill.xy;
+      vec3 drink=wavelet(deltaBill,.458*bill.z,.026,bill.z,time)
+        +.71*wavelet(deltaBill,.425*bill.z-.122,.021,bill.z-.135,time);
+      vec3 drops=wavelet(world-drip.xy,.316*drip.z,.016,drip.z,time);
+      drink+=drops*.79*(1.-smoothstep(.22,.95,drip.z));
+      float ring=drink.r;
+      gradient+=deltaBill/max(.001,length(deltaBill))*drink.z;
+      float trough=picked.y+drink.y;
       float smallRipple=0.;
       for(int j=0;j<2;j++){
         vec2 d=world-(j==0?duck0:duck1);
@@ -387,43 +427,57 @@ function water(scene,g,rim){
       }
       color*=1.-min(.58,contact);
 
-      // Keep the reflected shapes readable in the quiet pool. A pair of short
-      // waves breaks up their outlines rather than wobbling the whole image.
+      // Disturb the reflected geometry in *world* lengths. A second, offset
+      // sample breaks a bright silhouette into short brush strokes on a crest.
       vec2 uv=clipPos.xy/clipPos.w*vec2(-.5,.5)+.5;
-      float ripple=l*.57+sin(33.*q.y+6.2*q.x-time*3.+.61*sin(q.x*4.6))*.42;
-      float distortion=(.41+.37*paint+.18*gust)*running;
-      float kick=ring+footsteps+touch+.61*smallRipple;
-      uv+=vec2(ripple*.0024,(l+w+ripple)*.0017)*distortion+vec2(.0021,.0016)*kick;
-      uv+=gradient*.0051;
-      float maskBounds=smoothstep(.0,.015,min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y)));
-      vec4 ref=texture2D(mirrorMap,clamp(uv,.5/mirrorSize,1.-.5/mirrorSize));
-      float mask=ref.a*smoothstep(.0,.095,depth)*maskBounds;
-      vec3 echo=ref.rgb*vec3(.73,.84,.855)+vec3(.004,.048,.056);
-      float calm=clamp( .53+.34*fresnel+.10*(1.-running)-.073*paint,.24,.89);
-      color=mix(color,echo,mask*calm);
-      color=mix(color,vec3(.021,.294,.335),.09*openWater*(1.-fresnel));
-
-      // Sparse brush strokes parallel to the wind; the light falls mainly down
-      // one side of the channels. A few catch the sun in a second, warmer value.
-      float lines=smoothstep(1.84,1.975,l)*smoothstep(.22,.97,abs(sin(q.x*1.20-4.*q.y)));
-      float glimmer=lines*(.31+.48*paint)*openWater*(.36+.64*dl);
-      float fleck=sin(q.y*55.+2.7*q.x+sin(q.x*4.4+time)+2.*time);
-      float sheen=smoothstep(.922,.994,fleck)*smoothstep(.859,.99,sin(q.x*4.3+q.y*8.+sin(2.*time+q.y)));
-      sheen*=smoothstep(.68,.95,paint)*openWater*.21*dl;
-      // Sun road. The fan opens along the projected direction of reflection,
-      // with broad broken highlights in the wind and small ones in the lee.
       vec2 across=normalize(1.e-4+vec2(viewDir.z,-viewDir.x));
-      float off=dot(world-vec2(-2.7,-1.),across);
-      float glitter=exp(-off*off*.072)*dl*openWater;
-      float crest=dot(world,vec2(1.65,26.4))+1.37*sin(1.43*q.x-4.78*q.y+time)+.47*sin(q.y*9.1+q.x*3.56-2.*time)+time*2.;
-      float strand=sin(crest)+.51*cos(17.*q.x-2.*q.y-time*2.+3.*cos(7.*q.y+time))+.47*cos(10.*q.x+1.67*q.y+time+3.*sin(4.*q.y+.83*q.x));
-      float glint=smoothstep(1.56,1.958,strand)*(.29+.71*paint)*glitter;
-      color+=vec3(.167,.116,.057)*glitter*(.17+.57*paint)*(.39+fresnel);
-      float foam=clamp(glimmer*running*.66+sheen*.52+shore*.64+edge*.31+touch*.67+ring*.75+
-        footsteps*.76+.45*smallRipple+splash+.66*glint,0.,1.);
-      color=mix(color,mix(vec3(.79,.99,.951),vec3(1.,.958,.682),paint*dl*.81),foam);
-      float opacity=.323+smoothstep(.0,.98,depth)*.36+.156*fresnel;
-      gl_FragColor=vec4(daylight(color,vWorld),clamp(opacity+foam*.58+mask*.23+.29*contact,0.,1.));
+      vec2 along=vec2(-across.y,across.x);
+      float kick=ring+footsteps+touch+.61*smallRipple;
+      vec2 slope=crease.xy*(.012+.052*running)*(.51+.51*gust);
+      slope+=gradient*.082+vec2(.023,-.042)*kick;
+      vec2 warping=vec2(dot(slope,across),dot(slope,along));
+      uv+=warping*reflectUV;
+      vec2 low=.51/mirrorSize;
+      float maskBounds=smoothstep(.0,.018,min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y)));
+      vec4 ref=texture2D(mirrorMap,clamp(uv,low,1.-low));
+      vec4 scatter=texture2D(mirrorMap,clamp(uv-1.76*warping*reflectUV,low,1.-low));
+      ref=mix(ref,scatter,.124*running+.278*smoothstep(.39,.9,crease.z));
+      float mask=ref.a*smoothstep(.0,.095,depth)*maskBounds;
+      vec3 echo=ref.rgb/max(.23,ref.a);
+      echo=echo*vec3(.59,.774,.866)+vec3(.004,.039,.055);
+      float calm=clamp(.545+.316*fresnel+.13*(1.-running)-.097*paint,.24,.87);
+      color=mix(color,echo,mask*calm*(1.-.38*min(1.,kick+trough)));
+      color*=1.-.199*min(1.,trough);
+
+      // Short dashes catch the low sun. Foreshortened shapes fade at the
+      // resolution limit, avoiding single-frame sparkles across the horizon.
+      float aa=min(.37,.42*fwidth(crease.z));
+      float lines=smoothstep(.68-aa*.52,.879+aa,crease.z)*smoothstep(.36,.95,abs(sin(q.x*1.2-4.*q.y)));
+      float glimmer=lines*(.34+.46*paint)*openWater*(.246+.754*dl);
+      float reflectance=max(.0,dot(skyRay,solar));
+      float flicker=sin(dot(world,vec2(11.1,8.04))+1.91*sin(world.y*2.43-world.x*.84+time));
+      float scatterLight=.5+.5*sin(dot(world,vec2(-3.32,4.7))+time+.77*sin(world.x*1.92-2.*time));
+      float dash=sin(47.83*world.y-5.14*world.x+1.74*sin(world.x*3.09+1.2*world.y+time)+3.*time);
+      float strip=smoothstep(.805,.992,dash)*smoothstep(.62,.959,flicker)*smoothstep(.33,.72,scatterLight);
+      glimmer+=strip*(.17+.46*gust)*dl*openWater;
+      float sideGlow=dot(world-vec2(-.62,.73),across);
+      float lane=exp(-sideGlow*sideGlow*.114)*dl*openWater;
+      float sunWater=lane*(.39+.61*pow(max(0.,dot(viewDir.xz,-solar.xz)),2.));
+      float crest=dot(world,vec2(1.65,27.4))+1.37*sin(1.43*q.x-4.78*q.y+time)
+        +.47*sin(q.y*9.1+q.x*3.56-2.*time)+time*2.;
+      float broken=sin(crest)+.51*cos(17.*q.x-2.*q.y-time*2.+3.*cos(7.*q.y+time))
+        +.49*cos(10.*q.x+1.67*q.y+time+3.*sin(4.*q.y+.83*q.x));
+      float glint=smoothstep(1.325,1.791+aa,broken)*(.57+.43*paint)*sunWater;
+      glint*=.43+.57*scatterLight;
+      glint+=pow(reflectance,174.)*dl*openWater;
+      color+=vec3(.181,.128,.038)*sunWater*(.13+.67*paint)*(.24+fresnel);
+      color+=vec3(.172,.142,.06)*pow(reflectance,26.)*openWater*dl;
+      float foam=clamp(glimmer*(.31+.59*running)+shore*.577+edge*.34+touch*.95+ring*.92+
+        footsteps*.72+.41*smallRipple+splash+1.26*glint,0.,1.);
+      color=mix(color,mix(vec3(.698,1.,.962),vec3(1.,.935,.584),min(1.,dl*(.36*paint+2.*glint))),foam);
+      float opacity=.236+.304*smoothstep(.0,1.15,depth)+.216*fresnel;
+      float coat=opacity+foam*.71+mask*.252+.31*contact+.116*trough;
+      gl_FragColor=vec4(daylight(color,vWorld),clamp(coat,.0,1.));
       #include <colorspace_fragment>
     }`})
   // Keep precisely the same shoreline triangles on both surfaces, removing
@@ -454,13 +508,15 @@ function water(scene,g,rim){
     fragmentShader:common+`
       void main(){
         float d=h-p.y;
-        vec3 col=mix(vec3(.019,.83,.84),vec3(.007,.225,.313),smoothstep(.0,2.22,d));
-        float a=sin((p.x+p.z)*8.+clockSec*.62831853+p.y*4.)+sin((p.x+p.z)*11.+p.y*3.7-clockSec*1.256637);
-        col+=.1*vec3(.28,1.,.93)*a*(1.-smoothstep(.02,1.35,d));
-        col+=.17*(1.-smoothstep(.0,.024,d));
-        float beam=sin((p.x+p.z)*3.36+2.2*p.y+sin(2.1*p.z+clockSec*.62831853))+.31*sin((p.x+p.z)*6.64+p.y*3.05-clockSec*.62831853);
-        col+=vec3(.101,.206,.136)*smoothstep(.76,1.22,beam)*(1.-smoothstep(.11,2.32,d));
-        gl_FragColor=vec4(col,.245);
+        float a=clockSec*.62831853;
+        float u=p.x+p.z*1.37;
+        float banks=.5+.24*sin(1.61*u+cos(1.48*d))+.25*sin(2.7*u-.55*sin(a));
+        vec3 col=mix(vec3(.032,.81,.741),vec3(.003,.151,.28),smoothstep(.0,2.34,d));
+        col+=vec3(.02,.14,.156)*banks*(1.-smoothstep(.14,1.47,d));
+        float cap=(1.-smoothstep(.0,.042,d))*(.34+.39*smoothstep(.09,.88,cos(u*9.1+a)));
+        col=mix(col,vec3(.75,1.,.94),cap);
+        float alpha=.099+.137*smoothstep(.37,2.4,d)+cap*.46;
+        gl_FragColor=vec4(col,alpha);
         #include <colorspace_fragment>
       }
     `}))

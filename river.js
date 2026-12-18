@@ -165,7 +165,7 @@ export function river(scene,lake){
     const x=[-8.85,-3.09,-.92,3.85,6.92,9.23][i%6]+.23*sin(i)
     const z=3.27+rand()*.25
     const h=rand(),s=.013+rand()*.023
-    bubbles.oval([x,h,z],[s,s,s*.71],0xbbfafa,1,0,h)
+    bubbles.oval([x,h,z],[s,s,s*.71],0xbbfafa,2,0,h)
   }
   bed.finish(lake,{name:'河床 · 卵石滩',reflect:false,cast:false,lightness:1.26,flat:.44})
   plants.finish(lake,{name:'浅汊 · 沉水茎叶',reflect:false,cast:false,lightness:1.45})
@@ -181,9 +181,20 @@ export function river(scene,lake){
   const b=bubbles.finish(lake,{name:'水草间的气泡',reflect:false,cast:false,lightness:1.5})
   b.frustumCulled=false
   b.material.vertexShader=b.material.vertexShader.replace(/float gust=[\s\S]*?tint=color;/,`
-    float u=fract(bend+clockSec*.1);
-    p.x+=.075*sin(t+position.x*2.+bend*9.);p.y+=u*1.68-1.91-bend;
-    tint=color*(.28+.72*sin(u*3.14));`)
+    float u=fract(bend+clockSec*.1*(1.+step(.69,bend)));
+    float size=smoothstep(.0,.108,u)*(1.-smoothstep(.94,1.,u));
+    p.x+=.071*sin(t+position.x*2.+bend*9.)+.026*cos(3.*t+bend*4.);
+    p.y=(p.y-bend)*size+u*1.917-1.94;
+    tint=color*size;`)
+  b.material.transparent=true
+  b.material.depthWrite=false
+  b.material.side=T.FrontSide
+  b.renderOrder=2
+  b.material.fragmentShader=b.material.fragmentShader.replace('gl_FragColor=vec4(c,1.);',`
+    float sparkle=pow(max(.0,dot(n,normalize(eye+solar))),13.);
+    float film=.074+.66*rim+.67*sparkle;
+    c=mix(vec3(.062,.715,.782),vec3(1.,1.,.886),.93*sparkle+.17*rim);
+    gl_FragColor=vec4(c,film*smoothstep(.0,.39,tint.g));`)
 
   return t=>{mother(t);calf(t)}
 }

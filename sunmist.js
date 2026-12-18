@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {waterOptics} from './waterlight.js'
 import {projectionGLSL} from './dawn.js'
 import {uniforms} from './land.js'
 import {illumination,portable} from './lights.js'
@@ -32,6 +33,36 @@ export function sunlightVolume(renderer){
       uniform vec3 solar;
       ${projectionGLSL}
       uniform float breeze;
+      ${waterOptics}
+      // Follow the portion of this camera ray that's actually inside the
+      // water. A surface ripple splits the light before it reaches the fish.
+      float waterColumn(vec3 hit,vec3 dir){
+        if(hit.y>=-.005||hit.y< -2.67||abs(hit.x)>10.001||abs(hit.z+5.)>10.001)return 0.;
+        float path=min(5.4,pathInWater(hit,-dir));
+        if(path<.001)return 0.;
+        float scale=path/${portable?'5.':'9.'};
+        vec3 stepRay=dir*scale;
+        vec3 p=hit-stepRay*.5;
+        float flux=0.;
+        #pragma unroll_loop_start
+        for ( int i = 0; i < ${portable?5:9}; i ++ ) {
+         {
+          vec2 q=surfaceOrigin(p);
+          vec3 sc=(sunProj*vec4(q.x,.024,q.y,1.)).xyz*.5+.5;
+          float sun=textureLod(sunDepth,sc,0.);
+          vec3 sky=cloudAt(vec3(q.x,.0,q.y));
+          vec2 water=q*vec2(3.61,2.37);
+          float crest=water.x+.38*water.y+.55*sin(1.64*water.y-breeze)+.41*cos(.78*water.x+breeze);
+          float focus=.5+.5*cos(crest+.91*sin(2.21*crest+2.*breeze)+breeze);
+          float lens=smoothstep(.69,1.,focus)*(.62+.38*sin(1.72*water.y+.482*water.x-breeze));
+          float lit=(.34+.66*sky.r)*(.42+sky.b*.58);
+          flux+=sun*lit*(.013+.178*lens+.091*sky.g)*exp(.68*p.y);
+          p-=stepRay;
+         }
+        }
+        #pragma unroll_loop_end
+        return min(1.,flux*scale);
+      }
       vec3 unproject(vec2 uv,float z){return (inversePV*vec4(uv*2.-1.,z*2.-1.,1.)).xyz;}
       void main(){
         float z=texture2D(distances,st).r;
@@ -39,13 +70,14 @@ export function sunlightVolume(renderer){
         vec3 ray=surface-near;
         float endD=length(ray);
         vec3 dir=ray/max(.001,endD);
+        float rays=waterColumn(surface,dir);
         vec3 inv=1./(dir+vec3(.0000001));
         vec3 a=(vec3(-12.,.008,-16.5)-near)*inv;
         vec3 b=(vec3(10.75,7.4,5.1)-near)*inv;
         vec3 lo=min(a,b),hi=max(a,b);
         float l=max(0.,max(max(lo.x,lo.y),lo.z));
         float h=min(endD,min(min(hi.x,hi.y),hi.z));
-        if(h<=l){gl_FragColor=vec4(0.);return;}
+        if(h<=l){gl_FragColor=vec4(0.,0.,0.,rays);return;}
         const int N=${portable?13:24};
         float stepD=(h-l)/float(N);
         float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -73,7 +105,7 @@ export function sunlightVolume(renderer){
         vec3 rgb=texture2D(source,st).rgb;
         float lit=smoothstep(.55,.941,dot(rgb,vec3(.253,.689,.058)))*step(z,.999);
         float phase=.76+.79*max(.0,dot(dir,solar));
-        gl_FragColor=vec4(lum*phase*min(1.,6.6/(h-l)),soft,lit,1.);
+        gl_FragColor=vec4(lum*phase*min(1.,6.6/(h-l)),soft,lit,rays);
       }`
   }))
   const finish=screenPass(new T.ShaderMaterial({
@@ -125,11 +157,13 @@ export function sunlightVolume(renderer){
           float highlight=smoothstep(.33,.91,c.g)*smoothstep(-.08,.12,c.b-c.r);
           c+=vec3(.117,.104,.061)*cloud*highlight;
         }
-        vec2 air=texture2D(veil,st).rg*.4;
-        air+=texture2D(veil,st+pixel*vec2(1.2,.7)).rg*.15;
-        air+=texture2D(veil,st-pixel*vec2(1.2,.7)).rg*.15;
-        air+=texture2D(veil,st+pixel*vec2(-.7,1.2)).rg*.15;
-        air+=texture2D(veil,st-pixel*vec2(-.7,1.2)).rg*.15;
+        vec3 layers=texture2D(veil,st).rga*.4;
+        layers+=texture2D(veil,st+pixel*vec2(1.2,.7)).rga*.15;
+        layers+=texture2D(veil,st-pixel*vec2(1.2,.7)).rga*.15;
+        layers+=texture2D(veil,st+pixel*vec2(-.7,1.2)).rga*.15;
+        layers+=texture2D(veil,st-pixel*vec2(-.7,1.2)).rga*.15;
+        vec2 air=layers.xy;
+        c=mix(c,vec3(.43,.947,.767),layers.z*.84);
         c=mix(c,vec3(.25,.53,.56),clamp(air.y*.57,0.,.31));
         float intensity=1.-exp(-air.x);
         c=c*(1.-intensity*.58)+vec3(1.11,.885,.461)*intensity;

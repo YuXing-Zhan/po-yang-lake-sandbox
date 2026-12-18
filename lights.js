@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {cloudPlate,projectionGLSL} from './dawn.js'
+import {waterOptics} from './waterlight.js'
 import {radiance} from './ecolight.js'
 
 const vec=(...args)=>new T.Vector3(...args)
@@ -24,7 +25,7 @@ const reflection=new T.WebGLRenderTarget(1024,640)
 export const illumination={
   openings:{value:cloudPlate()},cloudShift:{value:new T.Vector2()},
   shoreLife:{value:Array.from({length:4},()=>new T.Vector4(0,0,.15,0))},volumeLight:{value:null},coverField:{value:null},breeze:{value:0},solar:{value:solar},sunDepth:{value:depth},sunProj:{value:sunProj},
-  mirrorMap:{value:reflection.texture},mirrorPass:{value:0},mirrorSize:{value:new T.Vector2(1024,640)}
+  reflectUV:{value:new T.Vector2()},mirrorMap:{value:reflection.texture},mirrorPass:{value:0},mirrorSize:{value:new T.Vector2(1024,640)}
 }
 const PLANAR=1,LIGHT=2
 light.layers.set(LIGHT)
@@ -42,21 +43,7 @@ uniform vec3 solar;
 ${projectionGLSL}
 uniform float breeze;
 uniform float mirrorPass;
-vec2 refractedLight(vec3 world){
-  // Sample a distorted net on a plane perpendicular to the incident light.
-  vec2 p=world.xz-world.y*solar.xz*.54;
-  float t=breeze;
-  p=vec2(p.x*.84+p.y*.36,-p.x*.36+p.y*.84)*6.1;
-  vec2 q=p+.78*sin(p.yx*.78+vec2(t,-t))+.41*sin(p*1.23+vec2(t,-2.*t));
-  float a=sin(q.x+t+sin(q.y*.46));
-  float b=sin(q.y-.687*sin(q.x)-t);
-  float c=sin(.63*q.x+.81*q.y+2.*t);
-  float e=abs(a+.84*b+.34*c);
-  float stretch=1.-smoothstep(.02,.205,e);
-  float ribbon=.5+.5*sin(p.x*.37+p.y*.29+sin(p.y*.52+.19*cos(t)));
-  return vec2(stretch*(.19+.81*ribbon),ribbon);
-}
-
+${waterOptics}
 // Aerial perspective follows the orbit. Evaluate relative to the centre of
 // the wetland so that zooming in does not put the foreground inside the mist.
 vec3 daylight(vec3 color,vec3 point){
@@ -64,6 +51,7 @@ vec3 daylight(vec3 color,vec3 point){
   float depth=dot(vec3(.0,.0,-5.)-point,towardEye);
   float farBank=smoothstep(-3.,12.,depth);
   float air=smoothstep(-.61,.15,point.y);
+  if(point.y<-.001)color=submerged(color,point,vec3(towardEye.x,viewMatrix[1][2],towardEye.z));
   vec3 c=color*mix(vec3(.95,.992,1.043),vec3(1.028,1.,.978),air);
   vec3 haze=mix(vec3(.137,.415,.53),vec3(.421,.723,.745),smoothstep(1.3,5.4,point.y));
   float veil=farBank*air*(.116+.111*smoothstep(3.,12.,depth));
@@ -143,6 +131,8 @@ export function lightPass(renderer,scene,camera,t){
   const w=Math.max(2,Math.round(width*factor)),h=Math.max(2,Math.round(height*factor))
   reflection.setSize(w,h)
   illumination.mirrorSize.value.set(w,h)
+  const projection=camera.projectionMatrix.elements
+  illumination.reflectUV.value.set(.5*projection[0],.5*projection[5])
   mirror.projectionMatrix.copy(camera.projectionMatrix)
   mirror.projectionMatrixInverse.copy(camera.projectionMatrixInverse)
   mirror.position.copy(camera.position)

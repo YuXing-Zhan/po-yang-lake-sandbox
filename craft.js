@@ -150,8 +150,8 @@ export function toon(lightness=1,flat=.13){
         c=mix(c,c*vec3(.39,.89,.91)+vec3(.0,.093,.091),smoothstep(.0,1.33,-world.y));
         if(world.y<-.02){
           vec2 net=refractedLight(world);
-          c*=mix(.91,1.08,net.y);
-          c+=vec3(.126,.217,.159)*net.x*max(0.,dot(n,solar))*s;
+          c*=mix(.92,1.14,net.y);
+          c+=vec3(.21,.334,.225)*net.x*max(.0,n.y*.67+dot(n,solar)*.38)*(.27+.73*s);
         }
         c=daylight(bounce(c,world,s),world);
         vec3 over=max(c-.825,vec3(0.));

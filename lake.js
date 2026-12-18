@@ -5,6 +5,7 @@ import { vegetation } from './flora.js'
 import { irradiance } from './irradiance.js'
 import { canopyField } from './ecolight.js'
 import { sunlightVolume } from './sunmist.js'
+import {flecks} from './flecks.js'
 import {strand} from './strand.js'
 import { lightPass } from './lights.js'
 import { meadowPlants } from './meadow.js'
@@ -79,6 +80,7 @@ for(let i=0;i<4;i++)for(let j=0;j<4;j++){
 seedShapes(73419)
 meadowPlants(lake)
 strand(lake)
+flecks(scene)
 uniforms.coverField.value=canopyField(lake)
 uniforms.volumeLight.value=irradiance(lake,uniforms.solar.value)
 function resize(w=canvas.clientWidth,h=canvas.clientHeight,scale=null){
@@ -153,7 +155,12 @@ canvas.addEventListener('pointerup',e=>{
     doubleTap(hit);lastTap=null;return
   }
   lastTap=first
-  if(hit.water)uniforms.wake.value.set(hit.p.x,hit.p.z,time)
+  if(hit.water){
+    const history=uniforms.impulses.value
+    for(let k=history.length-1;k>0;k--)history[k].copy(history[k-1])
+    history[0].set(hit.p.x,hit.p.z,time)
+    uniforms.wake.value.copy(history[0])
+  }
 
 })
 const bounds={lo:vec(-10.6,-3.1,-15.6),hi:vec(10.6,3.84,5.6)}
