@@ -31,8 +31,18 @@ lake.scale.set(1,1,Z_SCALE)
 const camera=new T.OrthographicCamera(-8,8,5,-5,.05,110)
 const control=new OrbitControls(camera,canvas)
 Object.assign(control,{enableDamping:true,dampingFactor:.11,rotateSpeed:.54,panSpeed:.72,zoomSpeed:.8,minZoom:.18,maxZoom:5.5,maxPolarAngle:PI*.488,minPolarAngle:.14})
-const home=vec(0,.31,-5),eye=vec(.289,.646,1).normalize()
-function fitCube(){return min((camera.top-camera.bottom)/16.97,(camera.right-camera.left)/26.95)}
+// The desktop opening looks along the diagonal of the cut. Keep the
+// two exposed water faces and the high bank inside the viewport on resize.
+const desktop=!matchMedia('(pointer: coarse)').matches
+control.mouseButtons={LEFT:T.MOUSE.ROTATE,MIDDLE:T.MOUSE.PAN,RIGHT:null}
+control.screenSpacePanning=true
+control.zoomToCursor=desktop
+for(const name of ['mousedown','auxclick']){
+  canvas.addEventListener(name,e=>{if(e.button===1)e.preventDefault()})
+}
+const home=vec(0,desktop?.255:.31,-5),overviewEye=desktop?vec(.894,.492,1):vec(.338,.414,1)
+const eye=vec(.289,.646,1).normalize()
+function fitCube(){return min((camera.top-camera.bottom)/(desktop?16.76:16.97),(camera.right-camera.left)/(desktop?30.91:26.95))}
 function setLook(target,direction,zoom){
   control.enableDamping=false;control.update()
   control.target.copy(target)
@@ -40,7 +50,7 @@ function setLook(target,direction,zoom){
   camera.zoom=zoom;camera.updateProjectionMatrix();control.update();control.enableDamping=true
 }
 function reset(overview=capture){
-  if(overview===true)setLook(home,vec(.338,.414,1),fitCube())
+  if(overview===true)setLook(home,overviewEye.clone(),fitCube())
   else if(overview==='willow')setLook(vec(-3.6,2.28,-3.60),vec(.176,.223,1),1.79)
   else if(overview==='pavilion')setLook(vec(1.03,1.18,-12.14),vec(.30,.31,1),2.23)
   else if(overview==='lagoon')setLook(vec(-1.34,.135,-9.26),vec(.38,.49,1),1.79)
@@ -91,32 +101,15 @@ function resize(w=canvas.clientWidth,h=canvas.clientHeight,scale=null){
   camera.updateProjectionMatrix()
 }
 resize()
-const initial=({willow:'willow',pavilion:'pavilion',lagoon:'lagoon',cube:true,birds:'birds',front:'front',porpoise:'porpoise',bay:'bay',bank:'bank'})[location.hash.slice(1)]??capture
+const initial=({willow:'willow',pavilion:'pavilion',lagoon:'lagoon',cube:true,birds:'birds',front:'front',porpoise:'porpoise',bay:'bay',bank:'bank'})[location.hash.slice(1)]??(desktop||capture)
 reset(initial)
 window.addEventListener('resize',()=>{
-  const framed=Math.abs(camera.zoom-fitCube())<.001&&control.target.distanceTo(home)<.02
+  const framed=Math.abs(camera.zoom-fitCube())<.001&&control.target.distanceTo(home)<.02&&
+    camera.getWorldDirection(vec()).dot(overviewEye.clone().normalize())<-.9999
   resize()
   if(framed)reset(true)
 })
-const keys=new Set()
-let playing=true
-window.addEventListener('blur',()=>keys.clear())
-window.addEventListener('keydown',e=>{
-  if(e.metaKey||e.altKey||e.ctrlKey)return
-  if(e.code==='KeyR'||e.code==='Digit1')reset(false)
-  if(e.code==='KeyF'||e.code==='Digit3')reset(true)
-  if(e.code==='KeyG'||e.code==='Digit2')reset('lagoon')
-  if(e.code==='Digit4')reset('birds')
-  if(e.code==='Digit5')reset('front')
-  if(e.code==='Digit6')reset('porpoise')
-  if(e.code==='Digit7')reset('bay')
-  if(e.code==='Digit8')reset('bank')
-  if(e.code==='Digit9')reset('willow')
-  if(e.code==='Digit0')reset('pavilion')
-  if(e.code==='Space'&&!e.repeat){playing=!playing;e.preventDefault()}
-  keys.add(e.code)
-})
-window.addEventListener('keyup',e=>keys.delete(e.code))
+
 const raycaster=new T.Raycaster()
 const floor=new T.Plane(vec(0,1,0),0)
 const walls=[[0,1,5],[1,0,10],[0,-1,15],[-1,0,10]].map(([x,z,h])=>new T.Plane(vec(x,0,z),-h))
@@ -134,7 +127,7 @@ function select(x,y){
 }
 function doubleTap(hit){
   if(camera.zoom>fitCube()*1.28){reset(true);return}
-  if(!hit.p){reset(false);return}
+  if(!hit.p){reset(desktop);return}
   if(hit.side)setLook(hit.p,hit.side.clone().add(vec(.09,.13,.04)),1.55)
   else setLook(hit.p,eye,1.84)
 }
@@ -165,16 +158,7 @@ canvas.addEventListener('pointerup',e=>{
 })
 const bounds={lo:vec(-10.6,-3.1,-15.6),hi:vec(10.6,3.84,5.6)}
 const offset=vec()
-function move(dt){
-  if(keys.size){
-    const f=camera.getWorldDirection(vec());f.y=0;f.normalize()
-    let xt=Number(keys.has('KeyD'))-Number(keys.has('KeyA'))
-    let yt=Number(keys.has('KeyW'))-Number(keys.has('KeyS'))
-    const motion=vec().crossVectors(f,camera.up).multiplyScalar(xt).addScaledVector(f,yt)
-    motion.y=Number(keys.has('KeyE'))-Number(keys.has('KeyQ'))
-    motion.normalize().multiplyScalar(dt*4.6/Math.max(.57,camera.zoom))
-    camera.position.add(motion);control.target.add(motion)
-  }
+function move(){
   control.update()
   offset.copy(control.target).clamp(bounds.lo,bounds.hi).sub(control.target)
   control.target.add(offset);camera.position.add(offset)
@@ -191,8 +175,8 @@ function render(t){
   return compose(scene,camera,capture)
 }
 function animate(now){
-  const dt=min(.06,max(0,(now-last)*.001));last=now;move(dt)
-  if(!document.hidden)render(time+(playing?dt:0))
+  const dt=min(.06,max(0,(now-last)*.001));last=now;move()
+  if(!document.hidden)render(time+dt)
   requestAnimationFrame(animate)
 }
 if(capture)window.studio={render,resize,reset,camera,control}
