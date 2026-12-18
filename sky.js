@@ -7,11 +7,21 @@ import {Shapes} from './craft.js'
 export function morning(scene,lake){
   const sky=put(scene,new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     depthWrite:false,depthTest:false,uniforms,
-    vertexShader:`varying vec2 screen;
-      void main(){screen=uv;gl_Position=vec4(position.xy,1.,1.);}`,
+    vertexShader:`
+      varying vec2 screen,sunPlane;
+      uniform vec3 solar;
+      void main(){
+        screen=uv;
+        // Fix the solar disc on the ray through the west bank, using the
+        // same world direction as the shadow map. Its halo moves with it.
+        vec3 centre=vec3(-5.86,.0,-5.04)+solar*(4.21/solar.y);
+        vec4 projected=projectionMatrix*viewMatrix*vec4(centre,1.);
+        vec2 scale=vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
+        sunPlane=(position.xy-projected.xy/projected.w)/scale;
+        gl_Position=vec4(position.xy,1.,1.);
+      }`,
     fragmentShader:`
-    varying vec2 screen;
-    uniform float clockSec;
+    varying vec2 screen,sunPlane;
     uniform vec3 solar;
     uniform vec2 mirrorSize;
     uniform vec2 cloudShift;
@@ -50,14 +60,11 @@ export function morning(scene,lake){
       vec2 uv=screen;
       vec3 sunDir=mat3(viewMatrix)*solar;
       float aspect=mirrorSize.x/mirrorSize.y;
-      float x=.50+.625*sunDir.x;
-      vec2 sunP=(uv-vec2(x,.866))*vec2(aspect,1.);
-      float vis=smoothstep(-.11,.46,-sunDir.z);
-      float r=length(sunP);
+      float r=length(sunPlane)/16.76;
       vec3 color=mix(vec3(.891,.976,.914),vec3(.673,.917,.966),smoothstep(.06,.70,uv.y));
       color=mix(color,vec3(.285,.603,.89),smoothstep(.61,1.09,uv.y));
       color=mix(color,vec3(.69,.902,.89),.48*smoothstep(.43,.76,length(uv-vec2(.53,.64))));
-      color=mix(color,vec3(1.,.939,.69),.77*vis*exp(-4.72*r*r));
+      color=mix(color,vec3(1.,.939,.69),.77*exp(-4.72*r*r));
       vec2 p=vec2((uv.x-.5)*aspect+.5+.032*sunDir.x+.016*cloudShift.x,uv.y);
       color=cloudBank(color,p,vec2(1.15,.654),vec2(.472,.137),.89,1.1);
       color=cloudBank(color,p,vec2(1.5,.89),vec2(.31,.108),.84,9.1);
@@ -70,9 +77,9 @@ export function morning(scene,lake){
       color=cloudBank(color,p,vec2(.94,.602),vec2(.557,.029),.51,2.5);
       color=cloudBank(color,p,vec2(-.12,.543),vec2(.59,.057),.57,.4);
       float halo=.88*exp(-r*6.79)+.36*exp(-r*r*131.);
-      color=mix(color,vec3(1.,.946,.714),min(1.,halo*vis));
-      color=mix(color,vec3(1.,.99,.87),.76*vis*exp(-max(.0,r-.034)*25.2));
-      color=mix(color,vec3(1.,1.,.99),vis*(1.-smoothstep(.033,.0355,r)));
+      color=mix(color,vec3(1.,.946,.714),min(1.,halo));
+      color=mix(color,vec3(1.,.99,.87),.76*exp(-max(.0,r-.034)*25.2));
+      color=mix(color,vec3(1.,1.,.99),1.-smoothstep(.033,.0355,r));
       gl_FragColor=sRGBTransferEOTF(vec4(color,1.));
       #include <colorspace_fragment>
     }`
