@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {projectionGLSL} from './dawn.js'
 import {uniforms} from './land.js'
 import {illumination,portable} from './lights.js'
 
@@ -21,14 +22,15 @@ export function sunlightVolume(renderer){
   const air=new T.WebGLRenderTarget(2,2,{depthBuffer:false})
   const inverse={value:new T.Matrix4()},pixel={value:new T.Vector2()}
   const scatter=screenPass(new T.ShaderMaterial({
-    uniforms:{...illumination,inversePV:inverse,distances:{value:depth}},
+    uniforms:{...illumination,inversePV:inverse,distances:{value:depth},source:{value:physical.texture}},
     vertexShader:fullscreen,
     fragmentShader:`
       varying vec2 st;
-      uniform sampler2D distances;
+      uniform sampler2D distances,source;
       uniform highp sampler2DShadow sunDepth;
       uniform mat4 sunProj,inversePV;
       uniform vec3 solar;
+      ${projectionGLSL}
       uniform float breeze;
       vec3 unproject(vec2 uv,float z){return (inversePV*vec4(uv*2.-1.,z*2.-1.,1.)).xyz;}
       void main(){
@@ -54,30 +56,28 @@ export function sunlightVolume(renderer){
          {
           vec3 sc=(sunProj*vec4(p,1.)).xyz*.5+.5;
           float sun=textureLod(sunDepth,sc-vec3(0.,0.,.00013),0.);
-          vec2 q=p.xz-solar.xz*(p.y/solar.y);
-          float swathe=q.x-q.y*.584+.061*sin(q.y*.61+breeze)+.21*sin(q.x*.86-q.y*.53);
-          float opening=.48+.31*sin(swathe*2.14+.36*cos(breeze))+.25*cos(swathe*3.31+.31*sin(breeze)+1.27*sin(swathe*.86));
-          float blade=smoothstep(.62,1.02,opening);
-          float gaps=.62+.38*sin(9.6*swathe+.3*cos(breeze));
-          float hem=(1.-smoothstep(3.4,7.4,p.y))*smoothstep(.0,.36,p.y);
-          hem*=1.-smoothstep(8.9,11.8,abs(p.x));
-          hem*=1.-smoothstep(8.7,10.4,abs(p.z+5.2));
-          hem*=1.-.74*smoothstep(2.,5.2,p.y);
-          float pollen=.84+.16*cos(1.73*p.z+.72*p.x+breeze);
-          float cloud=.68+.32*cos(.43*q.y-.19*q.x-.71*sin(breeze));
-          float light=hem*pollen*cloud*stepD;
-          lum+=light*sun*(.0026+.061*blade*(.31+.69*gaps));
-          soft+=light*(1.-sun)*.014;
+          vec3 cloud=cloudAt(p);
+          float hem=(1.-smoothstep(3.1,7.4,p.y))*smoothstep(.0,.325,p.y);
+          hem*=1.-smoothstep(8.7,11.8,abs(p.x));
+          hem*=1.-smoothstep(8.2,10.4,abs(p.z+5.2));
+          hem*=1.-.67*smoothstep(2.1,6.7,p.y);
+          float mist=.79+.21*cos(1.73*p.z+.72*p.x+breeze);
+          float light=hem*stepD*mist;
+          lum+=light*sun*(.0008+.0037*cloud.r+.080*cloud.g*(.7+.53*cloud.b));
+          soft+=light*(1.-sun)*.0075;
           p+=dir*stepD;
          }
         }
         #pragma unroll_loop_end
-        float phase=.79+.41*max(.0,dot(dir,solar));
-        gl_FragColor=vec4(lum*phase*min(1.,6.6/(h-l)),soft,0.,1.);
+        // Pack the lit areas into the otherwise unused blue channel.
+        vec3 rgb=texture2D(source,st).rgb;
+        float lit=smoothstep(.55,.941,dot(rgb,vec3(.253,.689,.058)))*step(z,.999);
+        float phase=.76+.79*max(.0,dot(dir,solar));
+        gl_FragColor=vec4(lum*phase*min(1.,6.6/(h-l)),soft,lit,1.);
       }`
   }))
   const finish=screenPass(new T.ShaderMaterial({
-    uniforms:{frame:{value:physical.texture},veil:{value:air.texture},pixel,
+    uniforms:{frame:{value:physical.texture},veil:{value:air.texture},geometryDepth:{value:depth},pixel,
       wake:uniforms.wake,clockSec:uniforms.clockSec},
     // The small impulse of forward scattering over a disturbed patch of
     // water is projected from the actual pick point, at every camera angle.
@@ -94,13 +94,30 @@ export function sunlightVolume(renderer){
       }`,
     fragmentShader:`
       varying vec2 st;
-      uniform sampler2D frame,veil;
+      uniform sampler2D frame,veil,geometryDepth;
       uniform vec3 wake;
       uniform float clockSec;
       varying vec2 lakeDelta;
       uniform vec2 pixel;
+      // Second differences reject tilted planes. Keep the coloured key line
+      // mostly on the darker side of a silhouette, at a sub-pixel width.
+      vec2 brokenEdge(float centre,vec2 offset){
+        vec2 d=vec2(texture2D(geometryDepth,st+offset).r,texture2D(geometryDepth,st-offset).r)-centre;
+        vec2 side=smoothstep(vec2(.00021),vec2(.00124),abs(d))*sign(d);
+        float ridge=side.x+side.y;
+        return vec2(max(.0,-ridge),max(.0,ridge));
+      }
+      float glow(vec2 d){
+        return texture2D(veil,st+d*pixel).b+texture2D(veil,st-d*pixel).b;
+      }
       void main(){
         vec3 c=texture2D(frame,st).rgb;
+        float z=texture2D(geometryDepth,st).r;
+        vec2 stepUV=.845/vec2(textureSize(frame,0));
+        vec2 edges=brokenEdge(z,vec2(stepUV.x,.0))+brokenEdge(z,vec2(.0,stepUV.y));
+        float lum=dot(c,vec3(.2126,.7152,.0722));
+        float strength=mix(.74,1.,smoothstep(.25,.72,lum));
+        c*=1.-vec3(.127,.096,.057)*min(edges.x+.66*edges.y,1.55)*strength;
         float seconds=clockSec-wake.z;
         if(seconds>.0&&seconds<2.65){
           float distanceToRing=length(lakeDelta)-1.04*seconds;
@@ -115,7 +132,19 @@ export function sunlightVolume(renderer){
         air+=texture2D(veil,st-pixel*vec2(-.7,1.2)).rg*.15;
         c=mix(c,vec3(.25,.53,.56),clamp(air.y*.57,0.,.31));
         float intensity=1.-exp(-air.x);
-        c=c*(1.-intensity*.39)+vec3(1.08,.944,.56)*intensity;
+        c=c*(1.-intensity*.58)+vec3(1.11,.885,.461)*intensity;
+        // A very soft bloom on actual bright petals, water and ivory only.
+        float halo=glow(vec2(1.49,.71))+glow(vec2(-.71,1.49));
+        halo+=.64*(glow(vec2(3.68,-1.26))+glow(vec2(1.26,3.68)));
+        halo+=.38*(glow(vec2(1.99,6.77))+glow(vec2(6.77,-1.99)));
+        c+=vec3(1.,.912,.614)*(.021*halo)*(1.-smoothstep(.21,.91,lum));
+        // Clear cool shadows and a warm paper white. Leave the reds in the
+        // beaks clean even where a shaft passes right in front of the birds.
+        float luma=dot(c,vec3(.2126,.7152,.0722));
+        float tone=smoothstep(.07,.82,luma);
+        c=mix(vec3(luma),c,1.068-.088*tone);
+        c*=mix(vec3(.859,.896,.965),vec3(1.073,1.056,.993),smoothstep(.0,.57,luma));
+        c+=vec3(.002,.006,.012)*(1.-smoothstep(.0,.166,luma));
         // Retain ivory in the highlights rather than clipping white feathers.
         vec3 excess=max(vec3(0.),c-.891);
         c=min(c,vec3(.891))+.109*excess/(excess+.109);

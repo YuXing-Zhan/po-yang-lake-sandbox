@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {cloudPlate,projectionGLSL} from './dawn.js'
 import {radiance} from './ecolight.js'
 
 const vec=(...args)=>new T.Vector3(...args)
@@ -7,7 +8,7 @@ export const portable=coarse&&!new URLSearchParams(location.search).has('studio'
 
 // A low sun over the far bank. Material ramps, penumbra and specular ribbons all
 // use this same world-space direction, including when viewed in the reflection.
-const solar=vec(-.88,1,-.57).normalize()
+const solar=vec(-1.16,.99,-.63).normalize()
 const light=new T.OrthographicCamera(-15.25,15.25,13.75,-13.75,.5,51)
 light.position.copy(solar).multiplyScalar(25).add(vec(0,.7,-5))
 light.lookAt(0,.7,-5)
@@ -21,6 +22,7 @@ const sunProj=new T.Matrix4().multiplyMatrices(light.projectionMatrix,light.matr
 const mirror=new T.OrthographicCamera()
 const reflection=new T.WebGLRenderTarget(1024,640)
 export const illumination={
+  openings:{value:cloudPlate()},cloudShift:{value:new T.Vector2()},
   shoreLife:{value:Array.from({length:4},()=>new T.Vector4(0,0,.15,0))},volumeLight:{value:null},coverField:{value:null},breeze:{value:0},solar:{value:solar},sunDepth:{value:depth},sunProj:{value:sunProj},
   mirrorMap:{value:reflection.texture},mirrorPass:{value:0},mirrorSize:{value:new T.Vector2(1024,640)}
 }
@@ -37,6 +39,7 @@ ${radiance}
 uniform highp sampler2DShadow sunDepth;
 uniform mat4 sunProj;
 uniform vec3 solar;
+${projectionGLSL}
 uniform float breeze;
 uniform float mirrorPass;
 vec2 refractedLight(vec3 world){
@@ -54,22 +57,19 @@ vec2 refractedLight(vec3 world){
   return vec2(stretch*(.19+.81*ribbon),ribbon);
 }
 
-// Perspective haze builds in the reed beds across the water. A slow moving
-// patch of shade crosses the large shapes, not individual noisy grass blades.
+// Aerial perspective follows the orbit. Evaluate relative to the centre of
+// the wetland so that zooming in does not put the foreground inside the mist.
 vec3 daylight(vec3 color,vec3 point){
-  float nearGround=smoothstep(-.66,.29,point.y);
-  float farBank=smoothstep(4.7,15.3,-point.z-.15*point.x);
-  vec3 mist=vec3(.40,.74,.76);
-  vec2 q=vec2(point.x*.54+point.z*.44,point.z*.54-point.x*.23);
-  float field=sin(q.x+.62*cos(breeze))+cos(q.y+.33*sin(breeze)+.7*sin(q.x*.84));
-  float drift=smoothstep(-1.,1.43,field);
-  color*=vec3(.868,.916,.989)+vec3(.194,.133,.018)*drift;
-  float left=smoothstep(-.30,.83,-point.x*.083-point.z*.048);
-  color+=vec3(.033,.028,.009)*nearGround*left*smoothstep(.0,2.3,point.y);
-  return mix(color,mist,farBank*(.081+.056*nearGround));
+  vec3 towardEye=vec3(viewMatrix[0][2],0.,viewMatrix[2][2]);
+  float depth=dot(vec3(.0,.0,-5.)-point,towardEye);
+  float farBank=smoothstep(-3.,12.,depth);
+  float air=smoothstep(-.61,.15,point.y);
+  vec3 c=color*mix(vec3(.95,.992,1.043),vec3(1.028,1.,.978),air);
+  vec3 haze=mix(vec3(.137,.415,.53),vec3(.421,.723,.745),smoothstep(1.3,5.4,point.y));
+  float veil=farBank*air*(.116+.111*smoothstep(3.,12.,depth));
+  return mix(c,haze,veil);
 }
-
-float sunlight(vec3 world){
+float skyVisibility(vec3 world){
   vec3 sc=(sunProj*vec4(world,1.)).xyz*.5+.5;
   sc.z-=.000265;
   vec2 px=vec2(1./${sw}.,1./${sh}.);
@@ -80,14 +80,18 @@ float sunlight(vec3 world){
   result+=.17*texture(sunDepth,sc-vec3(vec2(-.52,1.21)*px,0.));
   return result;
 }
+float sunlight(vec3 world){
+  return skyVisibility(world)*clearSun(world);
+}
 float diffuseShadow(vec3 world){
-  float c=sunlight(world);
-  if(c>.995||c<.005)return c;
+  float c=skyVisibility(world);
+  float sky=clearSun(world);
+  if(c>.995||c<.005)return c*sky;
   vec3 sc=(sunProj*vec4(world,1.)).xyz*.5+.5;
   sc.z-=.00035;
   vec2 px=vec2(2.7/${sw}.,2.7/${sh}.);
-  return .68*c+.08*(texture(sunDepth,sc+vec3(px,0.))+texture(sunDepth,sc-vec3(px,0.))
-          +texture(sunDepth,sc+vec3(px.x,-px.y,0.))+texture(sunDepth,sc+vec3(-px.x,px.y,0.)));
+  return sky*(.68*c+.08*(texture(sunDepth,sc+vec3(px,0.))+texture(sunDepth,sc-vec3(px,0.))
+          +texture(sunDepth,sc+vec3(px.x,-px.y,0.))+texture(sunDepth,sc+vec3(-px.x,px.y,0.))));
 }
 `
 
@@ -117,6 +121,8 @@ let first=true,casters
 const target=vec()
 export function lightPass(renderer,scene,camera,t){
   illumination.breeze.value=t*Math.PI/5
+  const a=scene.userData.capture?illumination.breeze.value:scene.userData.time*Math.PI/20
+  illumination.cloudShift.value.set(.91*Math.sin(a)+.29*Math.sin(a*2),1.12*Math.cos(a)+.38*Math.sin(2*a))
   const minTime=portable?.0333:.014
   if(first||scene.userData.capture||Math.abs(t-scene.userData.baked)>=minTime){
     if(!casters)casters=collect(scene)

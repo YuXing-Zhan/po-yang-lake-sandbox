@@ -14,47 +14,65 @@ export function morning(scene,lake){
     uniform float clockSec;
     uniform vec3 solar;
     uniform vec2 mirrorSize;
-    float puff(vec2 p,float x,float y,float sx,float sy){
-      vec2 q=(p-vec2(x,y))/vec2(sx,sy);
-      return 1.-smoothstep(.91,1.12,dot(q,q));
+    uniform vec2 cloudShift;
+    // The scalloped upper edge of each cumulus is made from arcs of different
+    // radii. Long, flat, broken bases keep the clouds light above the island.
+    float arc(float x,float a,float r){
+      float d=(x-a)/r;
+      return sqrt(max(.0,1.-d*d))*r;
     }
-    float stratus(vec2 a){
-      float v=puff(a,0.,.002,.170,.010);
-      v=max(v,puff(a,-.065,.013,.056,.022));
-      v=max(v,puff(a,-.025,.019,.042,.047));
-      v=max(v,puff(a,.018,.013,.032,.029));
-      v=max(v,puff(a,.059,.007,.032,.017));
-      v=max(v,puff(a,.117,.0,.045,.005));
-      v=max(v,puff(a,.151,-.017,.073,.003));
-      v=max(v,puff(a,-.107,-.018,.029,.003));
-      return v*smoothstep(-.020,.021,a.y+.016);
+    vec3 cloudBank(vec3 sky,vec2 p,vec2 axis,vec2 size,float strength,float seed){
+      vec2 q=(p-axis)/size;
+      if(abs(q.x)>1.26||q.y>1.5||q.y<-.35)return sky;
+      float x=q.x;
+      float g=.56*sin(x*11.+seed)+.33*cos(24.2*x+seed)+.19*cos(55.*x);
+      float c=max(.19*arc(x,-.13,.91),.61*arc(x,-.47,.34));
+      c=max(c,1.82*arc(x,-.18,.41));
+      c=max(c,2.36*arc(x,.137,.454));
+      c=max(c,1.57*arc(x,.498,.282));
+      c=max(c,.68*arc(x,.688,.283));
+      c=max(c,.39*arc(x,-.79,.245));
+      c+=.042*g+.053*sin(7.*x+seed);
+      float h=q.y+.018*g-.027*sin(2.*x+seed);
+      float base=-.075-.078*arc(x,.17,.82)+.014*cos(15.*x);
+      float b=smoothstep(base-.026,base+.031,h)*(1.-smoothstep(c-.031,c+.021,h));
+      b*=1.-smoothstep(.69,1.02,abs(x));
+      float edge=smoothstep(c-.16,c-.025,h);
+      float fold=max(1.38*arc(x,.34,.38),1.44*arc(x,-.34,.24))+.09*g;
+      float light=smoothstep(fold-.013,fold+.065,h);
+      vec3 milk=mix(vec3(.715,.829,.981),vec3(.994,.994,1.),.26+.58*light+.13*h);
+      milk=mix(milk,vec3(1.,.996,.90),edge*.84);
+      float tail=(1.-smoothstep(.0,.038,abs(q.y+.198+.02*g)))*arc(x,.22,.79);
+      tail+=.47*(1.-smoothstep(.0,.024,abs(q.y+.294)))*arc(x,-.21,.72);
+      return mix(sky,milk,strength*min(1.,b+.64*tail));
     }
     void main(){
       vec2 uv=screen;
-      float t=clockSec*.62831853;
-      float d=length((uv-vec2(.36,.32))*vec2(.85,.95));
-      vec3 color=mix(vec3(.969,1.,.947),vec3(.69,.933,.975),smoothstep(.11,.93,d));
-      color=mix(color,vec3(.50,.84,.951),.56*pow(uv.y,3.));
-      color+=vec3(.07,.024,.0)*(1.-smoothstep(.0,.46,length(uv-vec2(.12,.78))));
-      vec2 p=vec2(uv.x+.006*cos(t),uv.y);
-      float cloud=.38*stratus((p-vec2(.82,.771))*vec2(.91,.72));
-      cloud+=.30*stratus((p-vec2(.63,.841))*vec2(1.46,1.30));
-      cloud+=.33*stratus((p-vec2(.12,.613))*vec2(.88,.87));
-      cloud+=.28*stratus((p-vec2(.965,.607))*vec2(1.2,1.38));
-      cloud+=.31*stratus((p-vec2(.348,.768))*vec2(.84,1.36));
-      cloud+=.171*stratus((p-vec2(.486,.937))*vec2(1.41,2.37));
-      cloud+=.28*stratus((p-vec2(.106,.864))*vec2(1.49,1.63));
-      color=mix(color,vec3(1.),cloud);
-      float daylight=1.-smoothstep(.0,.41,length((uv-vec2(.215,.945))*vec2(1.12,.91)));
-      color=mix(color,vec3(1.,.997,.85),daylight*.53);
-      // Horizontal parallax keeps the light above the far bank on orbit.
       vec3 sunDir=mat3(viewMatrix)*solar;
-      float x=.50+.76*sunDir.x;
-      vec2 sunP=(uv-vec2(x,.872))*vec2(mirrorSize.x/mirrorSize.y,1.);
-      float vis=smoothstep(-.08,.49,-sunDir.z);
-      float halo=exp(-length(sunP)*8.6)*vis;
-      color=mix(color,vec3(1.,.961,.757),halo*.94);
-      color=mix(color,vec3(1.,1.,.938),vis*(1.-smoothstep(.029,.033,length(sunP))));
+      float aspect=mirrorSize.x/mirrorSize.y;
+      float x=.50+.625*sunDir.x;
+      vec2 sunP=(uv-vec2(x,.866))*vec2(aspect,1.);
+      float vis=smoothstep(-.11,.46,-sunDir.z);
+      float r=length(sunP);
+      vec3 color=mix(vec3(.891,.976,.914),vec3(.673,.917,.966),smoothstep(.06,.70,uv.y));
+      color=mix(color,vec3(.285,.603,.89),smoothstep(.61,1.09,uv.y));
+      color=mix(color,vec3(.69,.902,.89),.48*smoothstep(.43,.76,length(uv-vec2(.53,.64))));
+      color=mix(color,vec3(1.,.939,.69),.77*vis*exp(-4.72*r*r));
+      vec2 p=vec2((uv.x-.5)*aspect+.5+.032*sunDir.x+.016*cloudShift.x,uv.y);
+      color=cloudBank(color,p,vec2(1.15,.654),vec2(.472,.137),.89,1.1);
+      color=cloudBank(color,p,vec2(1.5,.89),vec2(.31,.108),.84,9.1);
+      color=cloudBank(color,p,vec2(.588,.858),vec2(.297,.058),.72,4.2);
+      color=cloudBank(color,p,vec2(-.32,.66),vec2(.399,.139),.81,3.5);
+      color=cloudBank(color,p,vec2(.092,.771),vec2(.327,.053),.72,6.5);
+      p.x+=.021*cloudShift.y;
+      color=cloudBank(color,p,vec2(.89,.95),vec2(.272,.023),.36,9.1);
+      color=cloudBank(color,p,vec2(.18,.942),vec2(.274,.032),.45,3.6);
+      color=cloudBank(color,p,vec2(.94,.602),vec2(.557,.029),.51,2.5);
+      color=cloudBank(color,p,vec2(-.12,.543),vec2(.59,.057),.57,.4);
+      float halo=.88*exp(-r*6.79)+.36*exp(-r*r*131.);
+      color=mix(color,vec3(1.,.946,.714),min(1.,halo*vis));
+      color=mix(color,vec3(1.,.99,.87),.76*vis*exp(-max(.0,r-.034)*25.2));
+      color=mix(color,vec3(1.,1.,.99),vis*(1.-smoothstep(.033,.0355,r)));
       gl_FragColor=sRGBTransferEOTF(vec4(color,1.));
       #include <colorspace_fragment>
     }`

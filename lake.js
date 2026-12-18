@@ -51,7 +51,7 @@ function reset(overview=capture){
 }
 reset()
 const sun=new T.DirectionalLight(0xfff3d5,2.1)
-sun.position.set(-5,10,4)
+sun.position.copy(uniforms.solar.value).multiplyScalar(13)
 scene.add(sun,new T.HemisphereLight(0xfffee8,0x9bd1cf,1.81))
 terrain(lake)
 vegetation(lake)
@@ -177,6 +177,7 @@ function render(t){
   uniforms.clockSec.value=capture?cycle:t
   poseBirds(cycle);flight(cycle);swim(cycle);channel(cycle);flock(cycle);wildlife(cycle);air(cycle)
   scene.userData.capture=capture
+  scene.userData.time=uniforms.clockSec.value
   lightPass(renderer,scene,camera,cycle)
   return compose(scene,camera,capture)
 }

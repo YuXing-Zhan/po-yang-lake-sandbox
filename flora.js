@@ -116,7 +116,7 @@ export function vegetation(root,plot=null){
         }
       }
       vec3 n=(normalMatrix*normal)*mat3(viewMatrix);
-      float facing=abs(dot(n,normalize(vec3(-.88,1.,-.57))));
+      float facing=abs(dot(n,normalize(vec3(-1.16,.99,-.63))));
       float shift=(p.x-position.x)*2.3;
       c=color*(.842+.196*facing+.11*shift);
       world=(modelMatrix*vec4(p,1.)).xyz;
@@ -133,7 +133,7 @@ export function vegetation(root,plot=null){
       grass*=.99+.20*fleck.r+.26*fleck.g+.18*fleck.b;
       grass+=smoothstep(.57,.94,swathe)*vec3(.048,.039,.003)*smoothstep(.07,.51,c.g);
       float sun=sunlight(world);
-      vec3 painted=grass*mix(vec3(.38,.63,.72),vec3(1.),sun);
+      vec3 painted=grass*mix(vec3(.218,.484,.735),vec3(1.092,1.054,.914),sun);
       if(world.y<-.01){
         vec2 net=refractedLight(world);
         painted=painted*(.84+.21*net.y)+sun*net.x*vec3(.051,.136,.091);
