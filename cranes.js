@@ -35,12 +35,15 @@ function crane(scene,x,z,angle,size,drinks){
     const heel=drinks?s*.141:s*.064
     const gx=x+(heel*cos(angle)+s*.072*sin(angle))*size
     const gz=z+(s*.072*cos(angle)-heel*sin(angle))*size/Z_SCALE
-    const low=ground(gx,gz)/size-.024
+    const low=ground(gx,gz)/size+.006
     const a=vec(hip,.56,s*.072),b=vec(ankle-.046,.253,s*.077),f=vec(heel,low,s*.086)
     const legStart=feet.b.length
     feet.stem([a,b,f],[.027,.021,.017],[0xbb5442,0xeb6959,0xad6860],9)
     feet.oval(b,[.024,.032,.023],0xcd5444,1)
-    for(const j of [-1,0,1])feet.stem([f,f.clone().add(vec(.118,.018,j*.06))],[.018,.007],0xcf7759,5)
+    for(const j of [-1,0,1]){
+      const toe=f.clone().add(vec(.14-.031*j*j,.007,j*.071))
+      feet.stem([f,f.clone().lerp(toe,.68).add(vec(0,.006,0)),toe],[.016,.01,.004],[0xc86752,0xdb8564,0x713632],6)
+    }
     for(let k=legStart;k<feet.b.length;k++)feet.b[k]=s
   }
   plumage.finish(breast,{name:'白鹤 · 覆羽',lightness:1.035,flat:.036})
@@ -49,7 +52,10 @@ function crane(scene,x,z,angle,size,drinks){
   legs.material.uniforms.stride=stride
   legs.material.vertexShader='uniform vec4 stride;\n'+legs.material.vertexShader.replace(/float gust=[\s\S]*?tint=color;/,`
     vec2 shift=bend>0.?stride.xy:stride.zw;
-    p.xy+=shift*(1.-smoothstep(.01,.54,p.y));
+    float low=1.-smoothstep(.028,.56,p.y);
+    float joint=1.-smoothstep(.0,.27,abs(p.y-.256));
+    p.x+=shift.x*low-.51*shift.y*joint;
+    p.y+=shift.y*low;
     tint=color;`)
   const head=new T.Group()
   root.add(head)
@@ -68,7 +74,7 @@ function crane(scene,x,z,angle,size,drinks){
   // Fixed-length segments bend in sequence so the neck cannot stretch during a dip.
   const upright=[30,55,79,96,106,104,95,88,73,51,27,8]
   const low=[32,13,1,-6,-14,-24,-27,-36,-43,-51,-63,-69]
-  const count=12
+  const count=16
   const v=[],colors=[],idx=[],wind=[]
   for(let j=0;j<=12;j++)for(let k=0;k<count;k++){
     v.push(0,0,0);colors.push(1,.984,.922);wind.push(0)
@@ -83,13 +89,18 @@ function crane(scene,x,z,angle,size,drinks){
   attr.setUsage(T.DynamicDrawUsage)
   const tip=vec(.397,-.008,0)
   let contact=vec()
+  let bead=null,release=vec(2.142,.127,2.03)
   function pose(dip,phase){
     const lift=.006*sin(phase*2.)*(1-dip)
     breast.position.y=.635+lift
+    breast.rotation.z=-.104*dip+.014*sin(phase*2.)
+    breast.scale.y=1+.016*sin(phase*3.)*(1-dip)
     let px=.329,py=.68+lift
     for(let j=0;j<=12;j++){
       const k=Math.min(j,11)
-      const aa=(upright[k]*(1-dip)+low[k]*dip+(1-dip)*1.6*sin(phase+.24*k))*rad
+      const next=(upright[k]*(1-dip)+low[k]*dip+(1-dip)*1.6*sin(phase+.24*k))*rad
+      const prev=Math.max(0,k-1)
+      const aa=(next+(upright[prev]*(1-dip)+low[prev]*dip+(1-dip)*1.6*sin(phase+.24*prev))*rad)*.5
       if(j>0){
         const ab=(upright[j-1]*(1-dip)+low[j-1]*dip+(1-dip)*1.6*sin(phase+.24*(j-1)))*rad
         px+=cos(ab)*.079;py+=sin(ab)*.079
@@ -112,6 +123,10 @@ function crane(scene,x,z,angle,size,drinks){
     pose(1,0)
     contact=head.localToWorld(tip.clone())
     uniforms.bill.value.set(contact.x,contact.z,-10)
+    const mist=new Shapes()
+    mist.oval([0,0,0],[.012,.017,.012],0x9febe5,1)
+    mist.oval([.001,.004,.009],[.005,.007,.004],0xfffee1,1)
+    bead=mist.finish(scene,{name:'鹤喙 · 一滴水',cast:false,lightness:1.26})
   }
   return t=>{
     const cycle=t%10
@@ -128,9 +143,32 @@ function crane(scene,x,z,angle,size,drinks){
     const amplitude=drinks?.146:.123
     const length=amplitude*(center-(drinks?1:0))
     root.position.set(x+length*cos(angle),0,z*Z_SCALE-length*sin(angle))
-    stride.value.set((v-center)*amplitude/size,.143*(a.arch+d.arch),(w-center)*amplitude/size,.147*(b.arch+c.arch))
+    stride.value.set((v-center)*amplitude/size,.162*(a.arch+d.arch),(w-center)*amplitude/size,.164*(b.arch+c.arch))
     pose(dip,phase)
-    if(drinks)uniforms.bill.value.z=cycle-4.22
+    for(const side of [-1,1]){
+      const k=side<0?0:1
+      const fx=(side*(drinks?.141:.064)+(side>0?stride.value.x:stride.value.z))*size
+      const fz=side*.085*size
+      const firstEnd=k?.92:1.56,secondEnd=k?9.28:8.62
+      const lastStep=Math.min((u-firstEnd+10)%10,(u-secondEnd+10)%10)
+      uniforms.feet.value[(drinks?0:2)+k].set(root.position.x+fx*cos(angle)+fz*sin(angle),
+        root.position.z+fz*cos(angle)-fx*sin(angle),lastStep,side>0?stride.value.y:stride.value.w)
+    }
+    if(drinks){
+      uniforms.bill.value.z=cycle-4.22
+      const age=cycle-5.535
+      bead.visible=age>-.439&&age<.161
+      if(!bead.visible){
+        bead.position.set(2.13,.002,2.025)
+        bead.scale.setScalar(0)
+      }else{
+        if(age<=0)bead.position.copy(head.localToWorld(tip.clone())).add(vec(0,-.014,0))
+        else bead.position.set(release.x+.172*age,release.y-4.9*age*age,release.z)
+        const gain=smooth((age+.439)/.23)*(1-smooth((age-.146)/.015))
+        bead.scale.set(gain,gain*(1+.24*smooth(age/.12)),gain)
+      }
+      uniforms.drip.value.set(2.17,2.03,age-.161)
+    }
   }
 }
 export function cranes(scene){

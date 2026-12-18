@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {travel} from './rhythm.js'
 import {Shapes,rgb} from './craft.js'
-import {vec,Z_SCALE,rand,sin,cos,PI,tau,ground,clamp,abs} from './land.js'
+import {vec,Z_SCALE,rand,sin,cos,PI,tau,ground,clamp,abs,uniforms,smooth} from './land.js'
 
 // Sculpt the two valves separately. Concentric bands follow the shell's curved surface.
 function mussel(batch,x,z,s,a,tilt){
@@ -92,63 +92,195 @@ function bed(root){
     sand.oval([x,ground(x,z),z],[r,r*.73,r*.83],0xb1a77e,1,.13)
   }
   sand.finish(root,{name:'湖底 · 卵石',reflect:false,cast:false,lightness:1.12,flat:.46})
-  clams.finish(root,{name:'河蚌 · 生长纹',reflect:false,cast:false,lightness:1.49})
+  clams.finish(root,{name:'河蚬 · 同心生长纹',reflect:false,cast:false,lightness:1.49})
   grass.finish(root,{name:'湖底 · 带状叶',reflect:false,cast:false,lightness:1.29})
 }
-function fish(scene,school,offset,dy,sz,speed,phase){
-  const body=new Shapes(),tail=new Shapes()
-  const fin=school===2?0xff6c2d:school?0xfaa558:0xebc872
+// The back of a crucian carp is much higher than that of a juvenile
+// topmouth culter. The latter has a superior mouth and a silvery lateral band.
+function swimmer(scene,deep,scale,jumps=false){
+  const body=new Shapes()
+  const fin=deep?0x99835a:0x90bab9
+  const dorsal=deep?0x515a41:0x38677a,middle=deep?0xadb188:0x98c3c6
   const root=new T.Group()
-  scene.add(root);root.name='小鱼';root.scale.setScalar(sz)
-  const levels=[[-.218,.021,.012],[-.159,.037,.029],[-.067,.074,.039],[.027,.079,.044],[.114,.061,.033],[.166,.026,.018],[.19,.005,.006]]
-  const n=14
+  root.name=deep?'鲫 · 水草边':'翘嘴鲌 · 银鳞'
+  scene.add(root);root.scale.setScalar(scale)
+  const levels=deep?
+    [[-.211,.0,.023,.014],[-.172,.002,.045,.026],[-.1,.014,.077,.036],[-.018,.025,.106,.051],[.048,.022,.101,.046],[.108,.011,.073,.035],[.155,-.005,.041,.026],[.193,-.019,.013,.009],[.201,-.016,.003,.003]]:
+    [[-.225,.0,.015,.011],[-.16,-.003,.029,.022],[-.076,-.005,.051,.029],[.012,-.006,.062,.033],[.111,.0,.051,.028],[.18,.008,.031,.02],[.213,.021,.011,.012],[.232,.033,.004,.006]]
+  const n=16
   for(let j=0;j<levels.length;j++){
-    const [x,h,w]=levels[j]
+    const [x,y,h,w]=levels[j]
     for(let k=0;k<n;k++){
-      const b=(k+.5)*tau/n
-      const ink=cos(b)>.68?(school?0x458b8e:0x4a7c92):cos(b)>.31?0xbde6da:cos(b)>.0?0x6d9f9d:0xfff9cf
-      const warm=cos(b)>.64?0xd68c2b:cos(b)>.22?0xfda638:cos(b)>-.32?0xffcc6a:0xfff1ba
-      body.pt(vec(x,h*cos(b)*(school===2?1.24:1),w*sin(b)),(school===2||(school===3&&sz>1.47))?warm:ink)
+      const a=tau*(k+.5)/n
+      const f=cos(a)
+      const col=f>.66?dorsal:f>.24?middle:f>.07?0xd7e8e1:f>-.24?(deep?0xb7aa7b:0x86adc0):deep?0xf1ddb3:0xe4f0e6
+      body.pt(vec(x,y+f*h,w*sin(a)),col)
       if(j){
         const m=j*n+k,l=j*n+(k+1)%n
         body.i.push(m-n,l-n,m,l-n,l,m)
       }
     }
   }
-  body.stem([[-.083,.05,0],[-.064,.106,0],[.038,.064,0]],[.009,.008,.019],0x79a99d,6)
-  for(const side of [-1,1]){
-    body.oval([.122,.014,side*.032],[.018,.018,.007],0xfaaa51,2,0,0,0,.05)
-    body.oval([.126,.017,side*.038],[.013,.013,.006],0x153841,1)
-    body.oval([.131,.021,side*.043],[.004,.005,.002],0xffffff,1)
-    body.stem([[.049,-.017,side*.041],[-.017,-.056,side*.062],[-.054,-.068,side*.06]],[.012,.015,.003],fin,6)
-    body.stem([[-.069,-.054,.017*side],[-.131,-.09,.027*side]],[.013,.002],fin,5)
-    tail.stem([[.02,0,0],[-.024,.018*side,0],[-.067,.039*side,0],[-.108,.086*side,0]],[[.021,.01],[.023,.007],[.036,.006],.003],fin,6)
+  // Fin rays and separated tail lobes, tapered along the caudal peduncle.
+  function fan(points,col){
+    const a=body.b.length
+    for(let j=0;j<points.length;j++)body.pt(vec(...points[j]),rgb(col).multiplyScalar(j%2?.88:1.16))
+    for(let k=1;k<points.length-1;k++)body.tri(a,a+k,a+k+1)
   }
-  body.finish(root,{name:'银鳞',reflect:false,cast:false,lightness:1.69,flat:.035})
-  const finMesh=tail.finish(root,{name:'尾鳍',reflect:false,cast:false,lightness:1.59})
-  finMesh.position.x=-.21
-  root.rotation.order='YXZ'
+  if(deep)fan([[.056,.086,0],[.031,.166,0],[.003,.158,0],[-.049,.148,0],[-.121,.102,0],[-.103,.055,0]],0x697653)
+  else fan([[.007,.043,0],[-.062,.092,0],[-.065,.081,0],[-.113,.036,0]],0x649497)
+  for(const side of [-1,1]){
+    const x=deep?.125:.15,y=deep?.016:.021,z=deep?.035:.025
+    body.oval([x,y,side*z],[.019,.019,.006],deep?0xd8a44d:0xdbeaca,1)
+    body.oval([x+.002,y+.001,side*(z+.004)],[.012,.012,.005],0x1a343a,1)
+    body.oval([x+.005,y+.005,side*(z+.009)],[.004,.004,.002],0xffffff,0)
+    const tint=deep?0x957e53:0x75969c
+    if(deep)body.stem([[.199,-.018,side*.007],[.181,-.019,side*.016],[.16,-.017,side*.025]],[.003,.003,.002],0x5e5339,4)
+    else body.stem([[.227,.03,side*.008],[.205,.014,side*.013],[.176,.005,side*.021]],[.002,.003,.002],0x354a4d,4)
+    const gw=(deep?.046:.032)*side
+    body.stem([[.081,deep?.063:.036,gw*.73],[.063,0,gw],[.078,deep?-.051:-.038,gw*.71]],[.002,.003,.001],tint,4)
+    const stride=deep?.028:.034
+    for(let i=0;i<8;i++){
+      const u=.032-stride*i*.71
+      const v=(deep?.052:.034)-.013*(i/8)**2
+      body.oval([u,.012+.007*cos(i*.64),side*v],[.008,.003,.0015],deep?0xe1ce8b:0xe5faf1,0)
+    }
+    fan([[.061,-.014,gw],[-.008,-.047,side*.076],[-.038,-.042,side*.07],[-.023,-.013,side*.043]],fin)
+    fan([[-.02,deep?-.064:-.046,.012*side],[-.074,deep?-.098:-.073,.032*side],[-.06,deep?-.051:-.028,.007*side]],fin)
+    const v=deep?.086:.072
+    fan([[-.194,0,0],[-.228,.022*side,.001],[-.31,v*side,0],[-.298,.051*side,.002],[-.276,.018*side,.0],[-.268,0,0]],fin)
+    body.stem([[-.206,0,0],[-.256,.036*side,0],[-.306,v*side,0]],[.008,.005,.0015],fin,4)
+  }
+  const fish=body.finish(root,{name:root.name,reflect:jumps,cast:jumps,lightness:deep?1.36:1.28,flat:.078})
+  const swim=new T.Vector2()
+  fish.material.uniforms.swim={value:swim}
+  fish.material.vertexShader='uniform vec2 swim;\n'+fish.material.vertexShader.replace(/float gust=[\s\S]*?tint=color;/,`
+    float wave=swim.x+7.43*p.x;
+    float along=clamp((.093-p.x)*2.47,0.,1.);
+    float drift=sin(wave)*swim.y;
+    p.z+=drift*along*along;
+    p.x+=abs(drift)*.23*along*along;
+    p.y+=.004*sin(wave-.62)*along;
+    tint=color*(1.+.087*cos(2.*wave)*abs(normal.z));
+  `)
+  root.rotation.order='YZX'
+  return {root,swim}
+}
+
+function fish(scene,school,offset,dy,sz,speed,phase){
+  const deep=school===2||school===3&&sz>1.18
+  const {root,swim}=swimmer(scene,deep,sz)
   return t=>{
     const clock=travel(t,school*1.8+.22*phase,.87+.17*sz,.91)
     const v=clock.angle
     const a=v*speed+phase+.19*sin(2*v+phase)
     const rx=school?1.18:1.08
     const x=(school===2?6.87:school?2.41:-1.23)+offset+rx*cos(a)
-    const z=3.087+.303*sin(a)
+    const z=3.079+.273*sin(a)
     const cruise=dy+.035*sin(3*a)+.044*sin(2*v+phase)
-    // Rise gently when the shoal reaches the sill. Account for the whole fish.
     const clearance=Math.max(ground(x-.15,z),ground(x,z),ground(x+.15,z))+.165*sz+.041
     const y=(cruise+clearance+Math.sqrt((cruise-clearance)**2+.006))*.5
-    const bend=sin(17*v+phase+.72*sin(v*4))
+    const beat=(deep?10:14)*v+phase+.72*sin(v*4)+t*tau*.3
+    const intensity=clock.speed*(deep?.062:.081)+.012
+    swim.set(beat,intensity)
+    const wag=.36*intensity*sin(beat)
     if(school===3){
       root.position.set(9.032+.398*sin(a),dy+.085*cos(2*a),.98+1.69*cos(a)+offset)
-      root.rotation.y=Math.atan2(1.69*sin(a),.398*cos(a))+bend*.039
+      root.rotation.y=Math.atan2(1.69*sin(a),.398*cos(a))+wag
     }else{
       root.position.set(x,y,Z_SCALE*z)
-      root.rotation.y=-Math.atan2(.303*Z_SCALE*cos(a),-rx*sin(a))+bend*.044
+      root.rotation.y=-Math.atan2(.273*Z_SCALE*cos(a),-rx*sin(a))+wag
     }
     root.rotation.z=.048*cos(3*a)+.056*cos(2*v+phase)
-    finMesh.rotation.y=.51*bend*clock.speed+.083*sin(t*tau*.4+phase)
+    root.rotation.x=.11*cos(a+.35)+.039*cos(beat)
+  }
+}
+
+// Each jump is the middle of a continuous swimming path. The ballistic
+// portion connects to a decelerating dive with matching first derivatives.
+function leap(scene,index,cx,cz,heading,peak,radius,duration){
+  const {root,swim}=swimmer(scene,false,index?.955:1.02,true)
+  root.name='翘嘴鲌 · 破水'
+  const half=duration*.5,g=9.8,depth=.324,brake=3*depth/(g*half)
+  const path=d=>{
+    const time=d*tau*.1
+    const forward=radius*sin(time)+.184*sin(2*time)+.062*sin(3*time)
+    const side=(index?.38:-.344)*(1-cos(time))
+    const x=cx+cos(heading)*forward-sin(heading)*side
+    const z=cz+sin(heading)*forward+cos(heading)*side
+    const u=Math.abs(d),f=clamp((u-half)/brake)
+    const y=u<=half?.5*g*(half*half-d*d):-depth*(1-(1-f)**3)
+    return vec(x,y,z)
+  }
+  const events=[-1,1].map((sign,index2)=>{
+    const p=path(half*sign)
+    const gain=sign===1?1:.58
+    const effect=splash(scene,p,heading,gain)
+    const uniform=uniforms.splashes.value[index*2+index2]
+    return t=>{
+      const age=(t-peak-half*sign+10)%10
+      uniform.set(p.x,p.z,age,gain)
+      effect(age)
+    }
+  })
+  return t=>{
+    const d=(t-peak+15)%10-5
+    const velocity=path(d+.006).sub(path(d-.006))
+    root.position.copy(path(d))
+    root.rotation.y=-Math.atan2(velocity.z,velocity.x)
+    root.rotation.z=Math.atan2(velocity.y,Math.hypot(velocity.x,velocity.z))
+    const out=1-smooth((Math.abs(d)-.04)/half)
+    root.rotation.x=sin(d*tau*.4)*.138+out*.24
+    const beat=d*tau*2.8+1.13*sin(tau*.2*d)
+    swim.set(beat,.047+.054*Math.exp(-((Math.abs(d)-half)**2)/.048)-.026*out)
+    for(const event of events)event(t)
+  }
+}
+
+function splash(scene,origin,heading,gain){
+  const drops=new Shapes()
+  for(let k=0;k<17;k++){
+    const s=(.009+.014*(.5+.5*cos(k*4.08)))*gain
+    drops.oval([0,0,0],[s,s*1.44,s],k%3===1?0xf9fff5:0x97e9e9,1,0,k+.5)
+  }
+  const spray=drops.finish(scene,{name:'跃水 · 水珠',cast:false,reflect:false,lightness:1.51})
+  spray.position.copy(origin)
+  const age={value:0}
+  spray.material.uniforms.age=age
+  spray.material.vertexShader='uniform float age;\n'+spray.material.vertexShader.replace(/float gust=[\s\S]*?tint=color;/,`
+    float a=2.4*bend;
+    float speed=.386+.474*(.5+.5*sin(18.2*bend));
+    float v=(.72+1.06*(.5+.5*cos(bend*4.28)))*${gain.toFixed(2)};
+    float elapsed=max(0.,age-.009*mod(bend,4.));
+    float lift=v*elapsed-4.90*elapsed*elapsed;
+    p*=smoothstep(.0,.023,lift);
+    p.xz+=elapsed*(speed*vec2(cos(a),sin(a))+.22*vec2(${cos(heading).toFixed(4)},${sin(heading).toFixed(4)}));
+    p.y+=.007+max(0.,lift);
+    tint=color;
+  `)
+  // Shallow, broken crown with an irregular rim and a rapid collapse.
+  const ring=new Shapes(),n=45
+  for(let i=0;i<=n;i++){
+    const a=tau*i/n
+    const h=.07+(.057+.104*sin(a*5)**4)*(.5+.5*cos(a*9))
+    const inner=vec(cos(a)*.071,0,sin(a)*.071)
+    const outer=vec(cos(a)*.169,h*gain,sin(a)*.169)
+    const x=ring.pt(inner,0x4cdddb)
+    ring.pt(outer,0xecfff5)
+    if(i&&i%7!==4)ring.i.push(x-2,x,x-1,x,x+1,x-1)
+  }
+  const lip=ring.finish(scene,{name:'跃水 · 水冠',cast:false,reflect:false,lightness:1.56})
+  lip.position.copy(origin)
+  lip.material.transparent=true;lip.material.depthWrite=false;lip.renderOrder=6
+  lip.material.fragmentShader=lip.material.fragmentShader.replace('vec4(c,1.)','vec4(c,.73)')
+  return t=>{
+    age.value=t
+    spray.visible=t<.46
+    lip.visible=t<.231
+    if(!lip.visible)return
+    const f=t/.231,r=.36+f*1.12
+    lip.scale.set(r,Math.max(.001,sin(PI*f)**1.27),r)
+    lip.position.y=.003-.02*f*f*f
   }
 }
 export function basin(scene,lake){
@@ -162,5 +294,7 @@ export function basin(scene,lake){
     [2,-.86,-.96,1.05,1,.44],[2,-.53,-.61,1.34,1,.21],[2,.04,-1.17,1.74,1,.06],[2,.46,-.68,1.12,1,6.14],[2,.95,-.88,.85,1,5.92],
     [0,-.47,-1.04,.57,1,4.84],[0,-.06,-1.14,.84,1,4.6],[0,.36,-.971,.71,1,4.42],[0,.72,-1.20,.89,1,4.22]
   ].map(args=>fish(scene,...args))
+  fishSchool.push(leap(scene,0,1.432,4.217,.14,2.58,1.741,.542),
+    leap(scene,1,7.31,.29,1.167,7.22,1.76,.508))
   return t=>{for(const update of fishSchool)update(t)}
 }

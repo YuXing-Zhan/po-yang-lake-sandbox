@@ -2,7 +2,13 @@ import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { terrain, uniforms, vec, PI, tau, max, min, seedShapes,Z_SCALE,ground } from './land.js'
 import { vegetation } from './flora.js'
+import { irradiance } from './irradiance.js'
+import { canopyField } from './ecolight.js'
+import { sunlightVolume } from './sunmist.js'
 import { lightPass } from './lights.js'
+import { meadowPlants } from './meadow.js'
+import { pavilion } from './pavilion.js'
+import { woodland } from './woodland.js'
 import { willows } from './willow.js'
 import { cranes } from './cranes.js'
 import { morning, insectsAndBirds } from './sky.js'
@@ -16,6 +22,7 @@ import { marsh } from './shore.js'
 const canvas=document.querySelector('canvas')
 const capture=new URLSearchParams(location.search).has('studio')
 const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,preserveDrawingBuffer:capture,powerPreference:'high-performance'})
+const compose=sunlightVolume(renderer)
 const scene=new T.Scene(), lake=new T.Group()
 scene.add(lake)
 lake.scale.set(1,1,Z_SCALE)
@@ -32,6 +39,8 @@ function setLook(target,direction,zoom){
 }
 function reset(overview=capture){
   if(overview===true)setLook(home,vec(.338,.414,1),fitCube())
+  else if(overview==='willow')setLook(vec(-3.6,2.28,-3.60),vec(.176,.223,1),1.79)
+  else if(overview==='pavilion')setLook(vec(1.03,1.18,-12.14),vec(.30,.31,1),2.23)
   else if(overview==='lagoon')setLook(vec(-1.34,.135,-9.26),vec(.38,.49,1),1.79)
   else if(overview==='front')setLook(vec(-.12,-.61,4.11),vec(.053,.126,1),min((camera.right-camera.left)/21.38,1.05))
   else if(overview==='bay')setLook(vec(8.26,-.21,1.18),vec(1,.33,.35),1.35)
@@ -46,7 +55,13 @@ sun.position.set(-5,10,4)
 scene.add(sun,new T.HemisphereLight(0xfffee8,0x9bd1cf,1.81))
 terrain(lake)
 vegetation(lake)
+seedShapes(46841)
 willows(lake)
+seedShapes(786012)
+woodland(lake)
+seedShapes(339186)
+pavilion(lake)
+seedShapes(21245491)
 const poseBirds=cranes(scene)
 morning(scene,lake)
 const flight=insectsAndBirds(scene),flock=floating(scene)
@@ -60,6 +75,10 @@ for(let i=0;i<4;i++)for(let j=0;j<4;j++){
   vegetation(lake,[-10+i*5,-10.95+j*3.65])
 }
 
+seedShapes(73419)
+meadowPlants(lake)
+uniforms.coverField.value=canopyField(lake)
+uniforms.volumeLight.value=irradiance(lake,uniforms.solar.value)
 function resize(w=canvas.clientWidth,h=canvas.clientHeight,scale=null){
   renderer.setPixelRatio(scale??min(2,max(1.35,devicePixelRatio),Math.sqrt(3600000/(w*h))))
   renderer.setSize(w,h,false)
@@ -68,7 +87,7 @@ function resize(w=canvas.clientWidth,h=canvas.clientHeight,scale=null){
   camera.updateProjectionMatrix()
 }
 resize()
-const initial=({lagoon:'lagoon',cube:true,birds:'birds',front:'front',porpoise:'porpoise',bay:'bay',bank:'bank'})[location.hash.slice(1)]??capture
+const initial=({willow:'willow',pavilion:'pavilion',lagoon:'lagoon',cube:true,birds:'birds',front:'front',porpoise:'porpoise',bay:'bay',bank:'bank'})[location.hash.slice(1)]??capture
 reset(initial)
 window.addEventListener('resize',()=>{
   const framed=Math.abs(camera.zoom-fitCube())<.001&&control.target.distanceTo(home)<.02
@@ -88,6 +107,8 @@ window.addEventListener('keydown',e=>{
   if(e.code==='Digit6')reset('porpoise')
   if(e.code==='Digit7')reset('bay')
   if(e.code==='Digit8')reset('bank')
+  if(e.code==='Digit9')reset('willow')
+  if(e.code==='Digit0')reset('pavilion')
   if(e.code==='Space'&&!e.repeat){playing=!playing;e.preventDefault()}
   keys.add(e.code)
 })
@@ -157,8 +178,7 @@ function render(t){
   poseBirds(cycle);flight(cycle);swim(cycle);channel(cycle);flock(cycle);wildlife(cycle);air(cycle)
   scene.userData.capture=capture
   lightPass(renderer,scene,camera,cycle)
-  renderer.render(scene,camera)
-  if(capture)return {...renderer.info.render}
+  return compose(scene,camera,capture)
 }
 function animate(now){
   const dt=min(.06,max(0,(now-last)*.001));last=now;move(dt)

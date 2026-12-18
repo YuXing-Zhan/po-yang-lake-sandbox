@@ -41,13 +41,22 @@ function egret(scene,i){
     const a=t*tau/10,b=a+.77*i
     const arc=a+.53*i+1.37
     root.position.set(5.63+1.31*i+1.56*cos(arc),3.82-i*.52+.111*sin(2*b)+.073*sin(4*b),-9.034-.78*i+.84*sin(arc))
+    root.rotation.order='YZX'
     root.rotation.y=-Math.atan2(.84*cos(arc),-1.56*sin(arc))
-    root.rotation.z=.05*cos(b*2)
-    root.rotation.x=-.231+.205*sin(b)
+    const effort=Math.max(0,.37+.63*sin(2*b))**1.52
+    const stroke=(i?12:10)*b+.43*sin(2*b)
+    const bank=.096+.272*cos(arc)**4
+    root.rotation.z=.065*cos(b*2)+.062*cos(4*b)-.024*effort*sin(stroke)
+    root.rotation.x=-bank+.054*sin(b)
+    root.position.y-=.047*effort*cos(stroke-.31)
     for(const {shoulder,wrist,side} of parts){
-      const effort=.73*Math.max(0,.44+.56*sin(2*b))**2
-      shoulder.rotation.x=-side*(.21+effort*cos(6*b))
-      wrist.rotation.x=-side*(-.12+.52*effort*sin(6*b))
+      const lift=cos(stroke-.073*side)
+      const recovery=.5+.5*sin(stroke+.45)
+      shoulder.rotation.x=-side*(.178+.058*sin(b*2)+.78*effort*lift+.087*bank*side)
+      shoulder.rotation.y=side*(.058-.103*recovery*effort)
+      wrist.rotation.x=-side*(-.107+.43*effort*cos(stroke-1.23)-.26*effort*recovery)
+      wrist.rotation.y=side*(-.041-.24*recovery*effort)
+      wrist.rotation.z=-.137*effort*sin(stroke-.36)
     }
   }
 }

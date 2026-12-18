@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {uniforms,vec,cos,sin,tau,rand,geo,put} from './land.js'
+import {breezeField} from './wind.js'
 import {shade,shadows} from './lights.js'
 export const rgb=(c)=>c?.isColor?c.clone():new T.Color(c)
 export const V=(p)=>p.isVector3?p.clone():vec(...p)
@@ -94,18 +95,17 @@ export function toon(lightness=1,flat=.13){
     side:T.DoubleSide,vertexColors:true,
     vertexShader:`
       attribute float bend;
+      ${breezeField}
       uniform float clockSec;
       varying vec3 tint;varying vec3 world;varying vec3 wn;
       void main() {
         vec3 p=position;
         float t=clockSec*.62831853;
         float gust=.5+.5*sin(t-.82*p.x-.6*p.z);
-        float motion=.55*sin(t*2.+p.z*2.3-p.x*1.3)+.22*sin(t*3.+p.x*3.+p.y);
-        p.x+=bend*(.08+gust*gust*.28*motion);
-        p.z+=bend*.068*sin(t*2.+p.z*2.);
+        p=flexPlant(p,bend,t,gust);
         tint=color;
         world=(modelMatrix*vec4(p,1.)).xyz;
-        wn=mat3(modelMatrix)*normal;
+        wn=(normalMatrix*normal)*mat3(viewMatrix);
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }
     `,
@@ -114,22 +114,43 @@ export function toon(lightness=1,flat=.13){
       varying vec3 tint;varying vec3 world;varying vec3 wn;
       ${shadows}
       void main(){
+        if(mirrorPass>.5 && world.y<-.007) discard;
         vec3 f=normalize(cross(dFdx(world),dFdy(world)));
-        vec3 n=normalize(mix(normalize(wn),f,facet));
-        float light=dot(n,normalize(vec3(-.62,1.,-.37)));
-        float s=sunlight(world+n*.007);
-        float trans=smoothstep(-.30,-.22,light);
-        float hi=smoothstep(.49,.56,light)*s;
-        vec3 value= mix(vec3(.46,.64,.74),vec3(.87,.96,.99),trans);
-        value=mix(value,vec3(1.16,1.12,.95),hi);
-        value*=mix(vec3(.49,.71,.88),vec3(1.),s);
+        vec3 n=normalize(mix(normalize(wn+vec3(.00001)),f,facet));
+        vec3 eye=normalize(vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]));
+        float ndv=abs(dot(n,eye));
+        float light=dot(n,solar);
+        float bias=mix(.006,.013,1.-abs(light));
+        float s=sunlight(world+n*bias);
+        float rim=1.-min(1.,ndv);
+        rim*=rim;
+        float leaf=smoothstep(.01,.23,tint.g-max(tint.r*.9,tint.b));
+        // Three painted values. The warmest light rolls off on white feathers.
+        float trans=smoothstep(-.36,-.21,light);
+        float hi=smoothstep(.41,.54,light)*s;
+        vec3 shade=mix(vec3(.426,.594,.719),vec3(.25,.59,.64),leaf);
+        vec3 mid=mix(vec3(.865,.936,.978),vec3(.81,.955,.82),leaf);
+        vec3 value=mix(shade,mid,trans);
+        value=mix(value,vec3(1.22,1.127,.911),hi);
+        value*=mix(vec3(.492,.698,.832),vec3(1.),s);
         vec3 c=value*tint*brightness;
-        float rim=pow(1.-abs(dot(n,normalize(cameraPosition-world))),3.);
-        c+=vec3(.078,.081,.042)*hi*rim;
+
+        float scatter=(.11+.16*rim)*s*leaf*max(0.,-light);
+        c+=vec3(1.11,1.26,.29)*scatter*tint.g;
+        c+=vec3(.11,.083,.028)*hi*rim;
+        c+=vec3(.009,.029,.026)*max(0.,-n.y)*max(.09,tint.g);
+        // Narrow, coloured contour on the side facing away from the sun.
+        float edge=smoothstep(.37,.93,rim)*(1.-hi*.87);
+        c=mix(c,c*vec3(.388,.596,.69),edge*.91);
         c=mix(c,c*vec3(.39,.89,.91)+vec3(.0,.093,.091),smoothstep(.0,1.33,-world.y));
-        float edge=smoothstep(.58,.95,rim)*(1.-hi*.90);
-        c=mix(c,c*vec3(.41,.603,.68),edge*.8);
-        c=daylight(c,world);
+        if(world.y<-.02){
+          vec2 net=refractedLight(world);
+          c*=mix(.91,1.08,net.y);
+          c+=vec3(.126,.217,.159)*net.x*max(0.,dot(n,solar))*s;
+        }
+        c=daylight(bounce(c,world,s),world);
+        vec3 over=max(c-.825,vec3(0.));
+        c=min(c,vec3(.825))+.185*over/(over+.185);
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }

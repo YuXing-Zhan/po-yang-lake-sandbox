@@ -12,6 +12,8 @@ export function morning(scene,lake){
     fragmentShader:`
     varying vec2 screen;
     uniform float clockSec;
+    uniform vec3 solar;
+    uniform vec2 mirrorSize;
     float puff(vec2 p,float x,float y,float sx,float sy){
       vec2 q=(p-vec2(x,y))/vec2(sx,sy);
       return 1.-smoothstep(.91,1.12,dot(q,q));
@@ -45,7 +47,16 @@ export function morning(scene,lake){
       color=mix(color,vec3(1.),cloud);
       float daylight=1.-smoothstep(.0,.41,length((uv-vec2(.215,.945))*vec2(1.12,.91)));
       color=mix(color,vec3(1.,.997,.85),daylight*.53);
-      gl_FragColor=vec4(color,1.);
+      // Horizontal parallax keeps the light above the far bank on orbit.
+      vec3 sunDir=mat3(viewMatrix)*solar;
+      float x=.50+.76*sunDir.x;
+      vec2 sunP=(uv-vec2(x,.872))*vec2(mirrorSize.x/mirrorSize.y,1.);
+      float vis=smoothstep(-.08,.49,-sunDir.z);
+      float halo=exp(-length(sunP)*8.6)*vis;
+      color=mix(color,vec3(1.,.961,.757),halo*.94);
+      color=mix(color,vec3(1.,1.,.938),vis*(1.-smoothstep(.029,.033,length(sunP))));
+      gl_FragColor=sRGBTransferEOTF(vec4(color,1.));
+      #include <colorspace_fragment>
     }`
   }))
   sky.name='湖天 · 晨光';sky.frustumCulled=false;sky.renderOrder=-1000
@@ -99,8 +110,14 @@ function swallow(scene,index,r,seed){
     group.rotation.y=-Math.atan2(dz,dx)
     group.rotation.x=.15*sin(b*2)-.24-.42*(cos(a)**6)
     group.rotation.z=.05+.1*cos(b*2)
-    const beat=Math.max(0,.24+.76*cos(3*b))
-    const flex=.19+.14*sin(3*a)+beat*beat*.78*sin(19*a+2*sin(a))
+    const beat=Math.max(0,.32+.68*cos(3*b))**1.45
+    const phase=(35+index*3)*a+1.6*sin(3*a)
+    const flex=.152+.11*sin(3*a)+beat*.857*sin(phase)
+    const fold=beat*(.16+.16*cos(phase-.68))
+    group.position.y+=.027*beat*sin(phase-.66)
+    wings[0].rotation.y=fold
+    wings[1].rotation.y=-fold
+    wings[0].rotation.z=wings[1].rotation.z=-.19*beat*cos(phase-.63)
     wings[0].rotation.x=flex
     wings[1].rotation.x=-flex
   }
@@ -118,20 +135,37 @@ function dragonfly(scene,x,z,y,seed,color){
     const frag=new Shapes()
     frag.oval([.05,.0,.093*s],[.023,.004,.103],0xb5ffff,1,0,0,0,.1)
     frag.oval([-.007,.0,.085*s],[.022,.004,.093],0xfff4b7,1,0,0,0,.1)
+    frag.oval([.053,-.001,s*.173],[.012,.004,.017],0x497876,0)
+    // One translucent trailing exposure softens the fastest wingbeats.
     const wing=frag.finish(body,{name:'蜻蜓 · 薄翅',cast:false,reflect:false,lightness:1.6})
     wing.material.transparent=true;wing.material.depthWrite=false;wing.material.opacity=.74
     wing.material.fragmentShader=wing.material.fragmentShader.replace('gl_FragColor=vec4(c,1.);','gl_FragColor=vec4(c,.66);')
     wing.renderOrder=7
-    wings.push(wing)
+    wing.material.forceSinglePass=true
+    const ghost=wing.clone()
+    ghost.material=new T.ShaderMaterial({uniforms:wing.material.uniforms,
+      vertexShader:wing.material.vertexShader,fragmentShader:wing.material.fragmentShader,
+      transparent:true,side:T.DoubleSide,vertexColors:true,depthWrite:false})
+    ghost.material.fragmentShader=ghost.material.fragmentShader.replace('vec4(c,.66)','vec4(c,.22)')
+    ghost.material.forceSinglePass=true
+    body.add(ghost)
+    wings.push({wing,ghost,s})
   }
   return t=>{
     const {angle,speed}=travel(t,seed*3,1.73,.62)
     const a=angle+seed
     body.position.set(x+.37*cos(a)+.22*cos(2*a),y+.066*sin(4*a)+.032*cos(a*5),z+.33*sin(a))
-    body.rotation.y=-(a+1.57+.34*sin(a*3))
-    body.rotation.z=-.13+.09*cos(3*a)
-    wings[0].rotation.x=.14+(.34+.14*speed)*sin(t*tau*9.3+seed)
-    wings[1].rotation.x=-wings[0].rotation.x
+    const angleOfTravel=-Math.atan2(.33*cos(a),-.37*sin(a)-.44*sin(2*a))
+    body.rotation.y=angleOfTravel+.061*(1.-speed)*sin(2*t*tau*.1)
+    body.rotation.z=-.097+.088*cos(3*a)+.04*sin(4*t*tau*.1+seed)
+    body.position.y+=.014*cos(t*tau*.5+seed)*(1.-speed)
+    const phase=t*tau*8.2+seed+.78*sin(3*a)
+    for(const {wing,ghost,s} of wings){
+      const amplitude=.282+.118*speed
+      wing.rotation.x=s*(.172+amplitude*sin(phase))
+      ghost.rotation.x=s*(.172+amplitude*sin(phase-.62))
+      wing.rotation.z=ghost.rotation.z=.16*cos(phase)
+    }
   }
 }
 export function insectsAndBirds(scene){

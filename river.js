@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {travel} from './rhythm.js'
 import {Shapes,rgb} from './craft.js'
-import {rand,seedShapes,vec,tau,PI,cos,sin,Z_SCALE,clamp,ground} from './land.js'
+import {rand,seedShapes,vec,tau,PI,cos,sin,Z_SCALE,clamp,ground,surfaceAt} from './land.js'
 
 // Smooth-backed Yangtze finless porpoises. The melon and lower jaw form one
 // rounded profile, with paired flippers and a horizontal, flexible tail.
@@ -41,44 +41,94 @@ function porpoise(scene,little){
     body.stem([[.28,-.108,.202*s],[.172,-.197,.294*s],[.031,-.269,.36*s],[-.142,-.316,.40*s]],[[.101,.053],[.112,.046],[.082,.032],[.012,.008]],back,11)
     body.stem([[-1.325,.061,.009*s],[-1.354,.066,.136*s],[-1.447,.097,.274*s],[-1.539,.104,.375*s],[-1.624,.108,.437*s]],[[.113,.044],[.131,.042],[.102,.031],[.054,.022],[.008,.005]],back,11)
   }
-  const mesh=body.finish(animal,{cast:false,reflect:false,lightness:1.36,flat:.018,name:'江豚 · 圆额与水平尾鳍'})
-  const mat=mesh.material
-  mat.vertexShader=mat.vertexShader.replace(/float gust=[\s\S]*?tint=color;/,`
-    float bias=smoothstep(.0,1.48,-p.x);
-    p.y+=bias*(.129*sin(3.*t+2.63*p.x+${little?'1.1':'0.'})+.044*sin(4.*t-1.81*p.x));
-    p.z+=bias*.029*sin(2.*t+p.x*4.);
-    tint=color;`)
-  mat.fragmentShader=mat.fragmentShader.replace('vec3(.39,.89,.91)+vec3(.0,.093,.091)','vec3(.64,.92,1.)+vec3(.0,.049,.066)')
-  animal.scale.setScalar(little?.65:1.066)
+  const mesh=body.finish(animal,{cast:false,reflect:false,lightness:1.24,flat:.022,name:'江豚 · 圆额与水平尾鳍'})
+  mesh.material.fragmentShader=mesh.material.fragmentShader.replace('vec3(.39,.89,.91)+vec3(.0,.093,.091)','vec3(.66,.916,1.)+vec3(.0,.036,.053)')
+  // The head and flukes follow different points on one closed 3-D path.
+  // A moving frame along the spine keeps the horizontal flukes attached even
+  // when the adult rounds a bend. The calf uses the same trail with a lead.
+  const route=new T.CatmullRomCurve3([
+    [-6.87,-.96,4.418],[-5.86,-.88,4.461],[-4.887,-.784,4.42],[-4.14,-.729,4.22],
+    [-3.959,-.659,3.804],[-4.222,-.556,3.634],[-5.31,-.49,3.513],
+    [-6.68,-.455,3.408],[-7.61,-.46,3.53],[-8.023,-.608,3.718],
+    [-8.071,-.891,4.034],[-7.693,-1.016,4.37]
+  ].map(p=>vec(...p)),true,'centripetal')
+  const length=route.getLength()
+  const scale=little?.562:.851
+  const {position,normal}=mesh.geometry.attributes
+  const bind=position.array.slice(),normals=normal.array.slice()
+  const intervals=42,span=2.72
+  const frames=Array.from({length:intervals+1},()=>({p:vec(),up:vec(),lat:vec(),dir:vec()}))
+  const sample=(q,result)=>route.getPointAt((q+3)%1,result)
+  const next=vec(),prev=vec()
+  const influence=new Float32Array(position.count)
+  for(let i=0;i<position.count;i++)influence[i]=clamp((bind[i*3]+1.71)/span)*intervals
+  position.setUsage(T.DynamicDrawUsage)
+  normal.setUsage(T.DynamicDrawUsage)
+  mesh.frustumCulled=false
+  const p=vec(),transformed=vec(),sideAxis=vec(),up=vec()
   return t=>{
-    const {angle:a,speed}=travel(t,little?6.31:5.90,1.09,1.28)
-    const b=a+(little?.47:0)
-    animal.position.set((little?-4.76:-6.62)+.686*sin(a-.76)+.092*sin(b*3),
-      (little?-1.226:-.771)+.139*sin(2*b)+.089*cos(b),4.14+(little?.234:0)+.107*cos(b))
-    animal.rotation.z=.083*cos(2*b)-.037*sin(b)+.021*(1-speed)*sin(t*tau*.2)
-    animal.rotation.y=.084*sin(b)+.041*cos(2*b)
+    const {angle,speed}=travel(t,0,.74,1.07)
+    const a=t*tau*.1
+    const lead=little?.227+.009*cos(a*2):0
+    const q=angle/tau+lead
+    sample(q,animal.position)
+    animal.position.y+=little?-.36:0
+    const phase=angle*(little?8:6)+a*2+(little?.94:0)
+    const swing=.054+.088*speed
+    for(let k=0;k<=intervals;k++){
+      const local=k/intervals*span-1.71
+      const f=frames[k],u=q+local*scale/length
+      sample(u,f.p)
+      f.p.y+=little?-.36:0
+      f.p.sub(animal.position)
+      const t=clamp(-local/1.46)
+      const beat=phase+local*3.15
+      const strength=t*t*(3-2*t)
+      f.p.y+=scale*(swing*strength*sin(beat)+.014*cos(phase+local))
+      f.dir.subVectors(sample(u+.003,next),sample(u-.003,prev)).normalize()
+      f.dir.y+=swing*strength*cos(beat)*2.19
+      f.dir.normalize()
+      f.lat.set(-f.dir.z,0,f.dir.x).normalize()
+      f.lat.applyAxisAngle(f.dir,.096*cos(a*2+local*.4)+.058*sin(phase))
+      f.up.crossVectors(f.lat,f.dir).normalize()
+    }
+    for(let i=0;i<position.count;i++){
+      const s=influence[i],j=Math.min(intervals-1,Math.floor(s))
+      const f=frames[j],g=frames[j+1],v=s-j,index=i*3
+      const y=bind[index+1],z=bind[index+2]
+      up.lerpVectors(f.up,g.up,v);sideAxis.lerpVectors(f.lat,g.lat,v)
+      const flap=bind[index]>.0&&Math.abs(z)>.226?.037*sin(phase+z):0
+      p.lerpVectors(f.p,g.p,v).addScaledVector(sideAxis,z*scale).addScaledVector(up,(y+flap)*scale)
+      position.setXYZ(i,p.x,p.y,p.z)
+      transformed.lerpVectors(f.dir,g.dir,v).multiplyScalar(normals[index])
+        .addScaledVector(up,normals[index+1]).addScaledVector(sideAxis,normals[index+2]).normalize()
+      normal.setXYZ(i,transformed.x,transformed.y,transformed.z)
+    }
+    position.needsUpdate=normal.needsUpdate=true
   }
 }
-
 function shrimp(batch,x,z,s,dir){
-  const y=ground(x,z)
-  const p=(a,b,c)=>vec(x+a*s*dir,y+b*s,z+c*s*.68)
-  const color=0xff9154
+  const y=surfaceAt(x,z)
+  const p=(a,b,c)=>vec(x+a*s*dir,y+b*s+.017,z+c*s*.68)
+  const color=0xb5c9ae,first=batch.b.length
   for(let i=0;i<7;i++){
     const b=i/6,px=.116-.36*b,py=.131+.068*sin(b*PI)-.06*b
     const r=.081-.046*b
-    batch.oval(p(px,py,0),[r*s,r*s*.83,r*s*.61],i%2?0xffb360:color,1)
+    batch.oval(p(px,py,0),[r*s,r*s*.83,r*s*.61],i%2?0x829981:color,1)
     if(i<5)for(const j of [-1,1]){
-      batch.stem([p(px,py,0),p(px+.027,.079,j*.05),p(px-.017,.019,j*.065)],[.012*s,.008*s,.002*s],0xf79447,4)
+      batch.stem([p(px,py,0),p(px+.027,.079,j*.05),p(px-.017,.019,j*.065)],[.012*s,.008*s,.002*s],0xb3b587,4)
     }
   }
-  batch.oval(p(.16,.151,0),[.1*s,.077*s,.06*s],0xf99952,2)
+  batch.oval(p(.16,.151,0),[.1*s,.077*s,.06*s],0xd2cf9b,2)
   for(const sign of [-1,1]){
     const a=p(.197,.183,.057*sign)
     batch.oval(a,[.019*s,.021*s,.018*s],0x222b39,1)
-    batch.stem([p(.189,.166,.026*sign),p(.263,.234,.036*sign),p(.476,.319,.114*sign),p(.655,.292,.24*sign)],[.009*s,.007*s,.005*s,.002*s],0xffcb75,4)
+    batch.stem([p(.189,.166,.026*sign),p(.263,.234,.036*sign),p(.476,.319,.114*sign),p(.655,.292,.24*sign)],[.009*s,.007*s,.005*s,.002*s],0xc4d7ab,4)
     batch.oval(p(-.275,.069,.038*sign),[.082*s,.03*s,.038*s],color,1)
+    batch.stem([p(.143,.18,.024*sign),p(.221,.191,.024*sign),p(.329,.216,.011*sign)],[.015*s,.011*s,.001*s],0x9eaa85,5)
+    batch.stem([p(.135,.108,.044*sign),p(.243,.099,.091*sign),p(.324,.051,.132*sign)],[.009*s,.006*s,.002*s],0xb9c6aa,4)
   }
+  for(let i=first;i<batch.b.length;i++)batch.b[i]=x
 }
 
 export function river(scene,lake){
@@ -119,11 +169,14 @@ export function river(scene,lake){
   }
   bed.finish(lake,{name:'河床 · 卵石滩',reflect:false,cast:false,lightness:1.26,flat:.44})
   plants.finish(lake,{name:'浅汊 · 沉水茎叶',reflect:false,cast:false,lightness:1.45})
-  const prawns=shrimps.finish(lake,{name:'淡水虾',reflect:false,cast:false,lightness:1.81})
-  prawns.material.vertexShader=prawns.material.vertexShader.replace('tint=color;',`
-    float move=max(0.,sin(2.*t+floor(p.x*.29)*2.54));
-    p.x+=.096*move*move;
-    p.y+=.034*move*move;
+  const prawns=shrimps.finish(lake,{name:'秀丽白虾 · 额剑与长须',reflect:false,cast:false,lightness:1.21})
+  prawns.material.vertexShader=prawns.material.vertexShader.replace(/float gust=[\s\S]*?tint=color;/,`
+    float phase=t+bend*2.63;
+    float move=pow(max(0.,cos(phase)),9.);
+    float u=abs(p.x-bend);
+    p.z+=.032*move+sin(4.*phase-3.*p.x)*.061*smoothstep(.21,.68,u);
+    p.x+=.063*move;
+    p.y+=.058*move+smoothstep(.22,.61,u)*.039*sin(5.*phase+u*2.);
     tint=color;`)
   const b=bubbles.finish(lake,{name:'水草间的气泡',reflect:false,cast:false,lightness:1.5})
   b.frustumCulled=false

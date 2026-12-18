@@ -12,7 +12,7 @@ export function banks(parent,rim){
   const n=layers.length*2
   for(let i=0;i<rim.length;i++){
     const [x,y,z]=rim[i],base=positions.length/3
-    const edge=i/(rim.length/4)
+    const edge=rim[i][3]
     const factor=edge<1?.91:edge<2?.82:edge<3?1.04:.97
     const submerged=clamp(-y/.86)
     const v=.052*sin(1.49*x+.8*z)+.046*sin(.63*x-1.26*z)

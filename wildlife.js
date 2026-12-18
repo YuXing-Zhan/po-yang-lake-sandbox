@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {travel,step,windowed} from './rhythm.js'
 import {Shapes,rgb} from './craft.js'
-import {ground,vec,tau,sin,cos,rand,Z_SCALE,seedShapes} from './land.js'
+import {ground,vec,tau,PI,sin,cos,rand,Z_SCALE,seedShapes,surfaceAt,uniforms} from './land.js'
 
 function hare(scene,x,z,s,angle,phase){
   const root=new T.Group()
@@ -11,19 +11,44 @@ function hare(scene,x,z,s,angle,phase){
   const body=new Shapes(),face=new Shapes(),irises=new Shapes()
   body.oval([-.05,.301,0],[.369,.277,.213],fur,3,.0,0,-.25,.18)
   body.oval([.11,.368,0],[.187,.249,.164],chest,2,0,0,.28,.19)
-  body.oval([-.403,.263,0],[.118,.13,.118],0xfff0cc,2,.12)
+  const torso=new T.Group(),skull=new T.Group()
+  root.add(torso);torso.add(skull)
+  const padPaws=[]
+  const tail=new Shapes()
+  tail.oval([-.034,.034,0],[.102,.112,.102],0xfff0cc,2,.09)
+  const bob=tail.finish(torso,{name:'野兔 · 短尾'})
+  bob.position.set(-.38,.226,0)
   for(const k of [-1,1]){
-    body.oval([-.131,.207,.126*k],[.213,.194,.109],0xb98049,2,0,0,.68,.19)
-    body.oval([.017,.103,.134*k],[.209,.063,.076],chest,2,.026)
-    body.stem([[.183,.33,.098*k],[.206,.138,.092*k],[.287,.073,.083*k]],[.058,.044,.043],fur,7)
-    body.oval([.273,.078,.086*k],[.117,.044,.051],chest,2)
+    const hind=new Shapes(),fore=new Shapes()
+    hind.oval([.019,-.057,0],[.199,.184,.108],0xb57c45,3,0,0,.68,.19)
+    hind.oval([.141,-.214,.009*k],[.192,.049,.075],chest,2,.017)
+    hind.oval([.032,-.185,0],[.082,.051,.061],ear,2)
+    fore.stem([[0,0,0],[.022,-.181,.006*k],[.081,-.25,-.01*k]],
+      [.056,.047,.038],[fur,ear,chest],7)
+    fore.oval([.093,-.268,-.009*k],[.106,.039,.047],chest,2)
+    for(let j=-1;j<=1;j++){
+      fore.oval([.163,-.276,k*.018*j],[.038,.021,.018],0xffedce,1)
+      hind.oval([.292,-.221,k*.028*j],[.046,.028,.025],0xffebc5,1)
+    }
+    const front=fore.finish(root,{name:'野兔 · 前足'})
+    const back=hind.finish(root,{name:'野兔 · 后足'})
+    padPaws.push({front,back,k})
+    for(let j=0;j<5;j++)body.oval([-.285+.056*j,.488+.036*sin(2*j),.081*k],
+      [.045,.014,.014],j%2?0xb87844:0xd5a16b,1,0,0,-.18)
   }
-  body.finish(root,{name:'草坡 · 野兔'})
-  const skull=new T.Group()
-  root.add(skull);skull.position.set(.232,.545,.0)
+  body.finish(torso,{name:'草坡 · 野兔'})
+  skull.position.set(.232,.545,.0)
   face.oval([0,0,0],[.213,.184,.169],fur,3,0,0,-.28,.17)
   face.oval([.117,-.066,0],[.135,.082,.123],chest,2)
-  face.oval([.235,-.04,0],[.032,.026,.035],0x633828,2)
+  const snout=new Shapes()
+  snout.oval([0,0,0],[.031,.023,.031],0x633828,2)
+  for(const side of [-1,1])for(let k=0;k<3;k++){
+    const h=-.014+k*.014
+    snout.stem([[-.022,-.012,.041*side],[-.017,h,.11*side],[-.037,h*2+.009,.173*side]],
+      [.0024,.0018,.0006],0xf6e5bd,3)
+  }
+  const nose=snout.finish(skull,{name:'野兔 · 鼻与须',cast:false})
+  nose.position.set(.235,-.04,0)
   const ears=[]
   for(const k of [-1,1]){
     const flap=new Shapes()
@@ -43,21 +68,49 @@ function hare(scene,x,z,s,angle,phase){
   return t=>{
     const a=t*tau/10+phase
     const u=(t+phase*1.518)%10
-    const out=step(u,1.14,.6),back=step(u,6.04,.64)
-    const up=out.arch+back.arch
-    const turn=windowed(u,4.03,.92)-windowed(u,8.43,.97)
-    const reach=(out.f-back.f)*(s>.98?.51:.29)
-    const tx=x+reach*cos(angle),tz=z-reach*sin(angle)/Z_SCALE
-    root.position.set(tx,ground(tx,tz)+up*.206,tz*Z_SCALE)
-    root.rotation.y=angle+Math.PI*turn
-    root.rotation.z=.11*up*sin(u*8.)
-    skull.rotation.y=.27*sin(a)
-    skull.rotation.z=-.14+.115*cos(2*a)+.056*sin(3*a)-.40*Math.max(0,cos(a*2+.8))**10
-    eyes.scale.y=1-.98*Math.max(0,cos(a*2))**107
+    const out=step(u,1.24,.61),back=step(u,6.15,.67)
+    const jump=out.arch+back.arch
+    const pre=step(u,.963,.36).arch+step(u,5.886,.364).arch
+    const settle=step(u,1.78,.326).arch+step(u,6.728,.312).arch
+    const pivotA=step(u,3.76,1.16),pivotB=step(u,8.116,1.21)
+    const turn=pivotA.f-pivotB.f
+    const shuffle=pivotA.arch+pivotB.arch
+    const reach=(out.f-back.f)*(s>.98?.47:.287)
+    const yaw=angle+PI*turn
+    const tx=x+reach*cos(angle)+.059*shuffle*cos(yaw)
+    const tz=z-(reach*sin(angle)+.052*shuffle*sin(yaw))/Z_SCALE
+    const crouch=pre*.69+settle*.45
+    const launch=jump*(1.06-2.*(out.arch>0?out.f:back.f))
+    const breathing=.009*sin(3*a)+.003*cos(4*a)
+    landPose(root,tx,tz,yaw,.21*jump+.027*shuffle,s)
+    const lowered=.032*crouch
+    torso.position.y=breathing-lowered
+    torso.rotation.z=.26*launch-.053*pre+.041*settle
+    torso.scale.y=1+.012*sin(a*3)-.074*crouch-.029*jump
+    torso.scale.x=1+.09*jump-.043*crouch
+    for(const {front,back:knee,k} of padPaws){
+      const walk=shuffle*sin(6*PI*turn)*k
+      const frontReach=jump*(.59-.81*launch)+.11*walk
+      front.position.set(.174+.047*jump,.307+.042*jump+Math.max(0,walk)*.078,.092*k)
+      front.rotation.z=frontReach
+      knee.position.set(-.158-.049*jump,.264+.057*jump+Math.max(0,-walk)*.069,.129*k)
+      knee.rotation.z=-.61*jump-.51*launch-.108*walk
+      knee.rotation.y=.093*walk
+    }
+    const nibble=step(u,2.219,1.456).arch+step(u,7.014,.97).arch
+    const sniff=.5+.5*sin(22*a+.6*sin(4*a))
+    skull.position.set(.232+.035*nibble,.545-.148*nibble,0)
+    skull.rotation.y=.18*sin(2*a)-.19*shuffle
+    skull.rotation.z=-.128+.085*cos(2*a)+.042*sin(3*a)-.854*nibble+.058*sniff*nibble-.09*launch
+    nose.position.y=-.04+.011*sniff*(1.-jump)
+    nose.scale.y=.87+.24*sniff
+    eyes.scale.y=1-.976*Math.max(0,cos(a*2))**72
+    bob.rotation.z=.26*sin(a*4)+.42*jump
     ears[0].rotation.x=-.32+.09*sin(2*a)
-    ears[0].rotation.z=.16+.35*Math.max(0,sin(a*3))**14
+    ears[0].rotation.z=.16+.35*Math.max(0,sin(a*3))**14+.48*jump+.09*launch
     ears[1].rotation.x=.18+.093*cos(2*a)
-    ears[1].rotation.z=.06+.21*Math.max(0,sin(a*3-.82))**13
+    ears[1].rotation.z=.06+.21*Math.max(0,sin(a*3-.82))**13+.41*jump-.09*launch
+    uniforms.shoreLife.value[s>.98?0:1].set(tx,tz*Z_SCALE,s*(.328+.117*jump),.58-.39*jump)
   }
 }
 
@@ -100,53 +153,91 @@ function kingfisher(scene){
     head.rotation.z=-.12-.28*Math.max(0,sin(a))**4
   }
 }
-function turtle(scene,x,z,s){
+// Use the local slope under each animal for the two independent tilt axes.
+function landPose(root,x,z,angle,lift,s){
+  const sample=(a,b)=>surfaceAt(x+a*cos(angle)+b*sin(angle),z+(b*cos(angle)-a*sin(angle))/Z_SCALE)
+  const r=.185*s,dx=sample(r,0)-sample(-r,0),dz=sample(0,r)-sample(0,-r)
+  const y=.51*sample(0,0)+.1225*(sample(r,0)+sample(-r,0)+sample(0,r)+sample(0,-r))
+  root.position.set(x,y+lift,z*Z_SCALE)
+  root.rotation.set(-.33*Math.tanh(dz/(r*.77)),angle,.33*Math.tanh(dx/(r*.77)),'YXZ')
+}
+function softshell(scene,x,z,s,index){
   const root=new T.Group()
-  root.position.set(x,ground(x,z)+.077,z*Z_SCALE)
-  root.scale.setScalar(s);root.rotation.y=-2.76
+  root.name='中华鳖 · 滩缘'
+  root.scale.setScalar(s);root.rotation.order='YXZ'
   scene.add(root)
-  const body=new Shapes(),face=new Shapes()
-  body.oval([-.018,.132,0],[.307,.181,.244],0x41482f,3)
-  body.oval([0,.097,0],[.315,.087,.25],0xe5ae59,3)
-  for(let i=0;i<8;i++){
-    const a=i*tau/8
-    body.oval([.213*cos(a)-.019,.197,.164*sin(a)],[.104,.062,.092],i%2?0x627043:0x746937,1)
+  const shell=new Shapes(),face=new Shapes(),iris=new Shapes()
+  const olive=0x626d45
+  // The unsegmented, leathery carapace continues into a flexible flat rim.
+  shell.oval([-.026,.071,0],[.331,.053,.269],0xe7ca8b,3,0,0,-.009,.16)
+  shell.oval([-.033,.096,0],[.354,.041,.289],0x74743c,3,.025,0,0,.13)
+  shell.oval([-.024,.105,0],[.305,.126,.244],olive,4,.018,0,.022,.22)
+  for(let i=0;i<27;i++){
+    const t=i*2.4,f=.21+.65*((i*5)%27)/27
+    const px=cos(t)*f*.305-.024,pz=sin(t)*f*.244
+    const py=.105+.126*Math.sqrt(1-f*f)
+    const k=.008+.012*(1+sin(2.42*i))
+    shell.oval([px,py,pz],[k,.0034,k*.84],i%3?0x475336:0x958e53,1,.073,0,-.29*f*cos(t),.13)
   }
-  body.oval([-.018,.278,0],[.149,.065,.126],0x77813e,2)
+  shell.stem([[-.288,.069,0],[-.381,.066,.021],[-.418,.054,.028]],[.032,.018,.002],0x6c6e43,7)
+  shell.finish(root,{name:'中华鳖 · 革质背甲与裙边',flat:.079})
   const feet=[]
-  for(const k of [-1,1]){
-    for(const l of [-1,1]){
-      const flipper=new Shapes()
-      flipper.oval([0,0,0],[.106,.059,.097],0x688447,2)
-      feet.push([flipper.finish(root,{name:'水龟 · 足',cast:false}),k,l])
+  for(const k of [-1,1])for(const l of [-1,1]){
+    const limb=new Shapes()
+    limb.oval([-.012,.011,0],[.087,.038,.072],0x6e7445,2)
+    limb.stem([[-.039,.01,0],[.018,-.003,l*.043],[.072,-.01,l*.061]],[.041,.036,.022],olive,6)
+    limb.oval([.063,-.009,l*.061],[.072,.022,.063],0x88834c,1)
+    for(let j=-1;j<=1;j++){
+      const toe=[.091,-.012,l*(.052+j*.024)]
+      limb.stem([toe,[.128,-.017,l*(.06+j*.032)],[.148-.009*j*j,-.023,l*(.066+j*.039)]],[.012,.008,.001],0xe2cd94,4)
     }
-    face.oval([.128,.042,.082*k],[.023,.024,.01],0x192e2f,1)
-    face.stem([[.056,-.007,.081*k],[.129,-.006,.094*k],[.19,.01,.061*k]],[.01,.011,.007],0xe8cb5f,5)
+    const arm=limb.finish(root,{name:'中华鳖 · 蹼与趾'})
+    feet.push([arm,k,l])
   }
-  body.finish(root,{name:'滩石 · 水龟'})
-  face.oval([.088,.021,0],[.154,.096,.096],0x809147,2)
-  const head=face.finish(root,{name:'水龟 · 颈部'})
+  const neck=new T.Group()
+  root.add(neck)
+  face.stem([[-.128,.0,0],[.024,.008,0],[.115,.031,0],[.183,.041,0]],
+    [.068,.057,.059,.046],[0x525a37,0x82844b,0x939455,0x737e52],9)
+  face.oval([.146,.05,0],[.109,.072,.071],0x8b955a,3)
+  face.oval([.174,.031,0],[.098,.039,.064],0xd1bb80,2)
+  face.stem([[.19,.061,0],[.264,.062,0],[.304,.083,0]],[.049,.026,.019],0x8d935f,9)
+  for(const l of [-1,1]){
+    face.oval([.306,.085,.009*l],[.005,.006,.005],0x343926,1)
+    face.oval([.177,.083,l*.061],[.022,.022,.014],0xd0b66c,2)
+    iris.oval([.178,0,l*.07],[.014,.015,.009],0x18342e,2)
+    iris.oval([.182,.006,l*.078],[.004,.004,.003],0xffffff,0)
+    face.stem([[.149,.023,l*.06],[.21,.032,l*.058],[.266,.049,l*.02]],[.003,.004,.001],0x534b37,4)
+  }
+  face.finish(neck,{name:'中华鳖 · 吻突与颈部'})
+  const eye=iris.finish(neck,{name:'中华鳖 · 眼',cast:false})
+  eye.position.y=.084
   return t=>{
-    const a=t*tau/10
-    const u=(t+(s>1?0:3.3))%10
-    const q=step(u,.74,2.44),r=step(u,5.69,2.36)
-    const distance=(q.f-r.f)*(s>1?.31:.22),walk=q.arch+r.arch
-    const mx=x-distance,mz=z+.05*sin(distance*6)
-    root.position.set(mx,ground(mx,mz)+.046+.011*walk*cos(12*a),mz*Z_SCALE)
-    root.rotation.y=-2.96+Math.PI*(windowed(u,3.66,1.18)-windowed(u,8.32,1.23))
+    const {angle:a,speed}=travel(t,1.996*index+1.45,2.73,1.22)
+    const b=t*tau*.1+index*2.01
+    const rx=.153*s,rz=.133*s
+    const mx=x-rx*sin(a),mz=z-rz*cos(a)/Z_SCALE
+    const yaw=-Math.atan2(rz*sin(a),-rx*cos(a))
+    const lift=.008*speed*cos(a*8)
+    landPose(root,mx,mz,yaw,lift,s)
+    const damp=.78+.22*cos(2*b)
     for(const [foot,k,l] of feet){
-      const swing=walk*sin(8*a)*l*k
-      foot.position.set(.201*k+.055*swing,.019+.045*Math.max(0,swing),.166*l)
+      const phase=4*a+(l===k?0:PI)
+      const swing=sin(phase)*speed
+      const step=Math.max(0,cos(phase))**2*speed
+      foot.position.set(.161*k+.066*swing,.041+.041*step,.183*l)
+      foot.rotation.y=-l*((k<0?2.22:.55)+.39*swing)
+      foot.rotation.z=-.071+.108*step
     }
-    head.position.set(.219+.031*sin(a)-.076*Math.max(0,cos(a))**9,.098+.032*cos(a),.008)
-    head.rotation.z=.27+.18*sin(a)
-    head.rotation.y=.31*cos(a)
+    neck.position.set(.17+.057*speed-.051*Math.max(0,cos(b))**8,.097+.021*cos(b),.006)
+    neck.rotation.z=.067+.22*(1-speed)*damp+.06*sin(b*2)
+    neck.rotation.y=.15*cos(a*4)+.27*cos(b)
+    eye.scale.y=1-.96*Math.max(0,cos(b*2))**61
+    uniforms.shoreLife.value[index+2].set(mx,mz*Z_SCALE,s*.308,.61)
   }
 }
-
 export function fauna(scene){
   seedShapes(38217)
   const poses=[hare(scene,4.71,-3.03,1.15,-2.52,.44),hare(scene,5.42,-3.27,.91,-1.96,2.17),
-    kingfisher(scene),turtle(scene,8.57,-2.94,1.24),turtle(scene,9.22,-2.82,.85)]
+    kingfisher(scene),softshell(scene,8.37,-2.988,1.038,0),softshell(scene,9.26,-2.877,.776,1)]
   return t=>{for(const f of poses)f(t)}
 }

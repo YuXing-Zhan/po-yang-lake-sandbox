@@ -1,4 +1,4 @@
-import {rand,sin,cos,PI,tau,ground,abs,vec,clamp} from './land.js'
+import {rand,sin,cos,PI,tau,surfaceAt as ground,abs,vec,clamp} from './land.js'
 import {Shapes,rgb} from './craft.js'
 
 // Each group is placed by hand. Golden stems mark the old reed edge, while
@@ -10,9 +10,10 @@ export function marsh(root){
       const deg=j*2.39
       const px=x+cos(deg)*rand()*size*.39,pz=z+sin(deg)*rand()*size*.45
       const py=ground(px,pz)
+      if(px>.71&&px<1.89&&pz< -9.15)continue
       if(py<-.18||abs(px)>9.92||pz>3.57||pz<-10.84)continue
-      const h=(.60+.53*rand())*size
-      const bend=(rand()-.34)*h*.24,lean=(rand()-.5)*h*.29
+      const h=(.60+.53*rand())*size*(px>3.82&&px<5.64&&pz>-3.54&&pz<-2.24?.49:1)
+      const bend=(rand()-.25)*h*.28,lean=(rand()-.47)*h*.26
       const b=vec(px,py-.024,pz)
       const path=t=>b.clone().add(vec(t*t*bend,h*t,t*lean))
       const old=rand()<.63
@@ -30,20 +31,21 @@ export function marsh(root){
       }
       const top=path(.98)
       const length=h*(.16+.14*rand())
-      const point=t=>top.clone().add(vec(.11*t*h+.09*t*t*h,length*(t-.29*t*t),lean*t*.57))
+      const point=t=>top.clone().add(vec(.081*t*h+(.11+3*bend/h*.14)*t*t*h,length*(t-.31*t*t),lean*t*.71))
       const grain=[0,.24,.49,.76,1]
       plumes.stem(grain.map(point),[.006,.026,.028,.021,.002].map(a=>a*h),[0xc58a44,awn,awn,0xf8dc94,0xfff1bb],5,grain.map(t=>sway(.98+.1*t)))
-      for(let k=0;k<8;k++){
-        const s=k/10
+      for(let k=0;k<12;k++){
+        const s=k/14
         const base=point(s),side=(k%2?1:-1)*(.028+.040*rand())*h
-        const tip=point(s+.23).add(vec(side,(.038+.034*rand())*h,cos(k*2.2)*.048*h))
-        plumes.leaf(base,tip,.014*h,k,awn,sway(.98+.1*s),sway(1+.1*s),.012)
+        const tip=point(s+.183).add(vec(side*(1-.48*s),(.046+.057*rand())*h,cos(k*2.2)*.063*h))
+        plumes.leaf(base,tip,.011*h,k,awn,sway(.98+.1*s),sway(1+.1*s),.012)
+        if(h>.53)plumes.leaf(base.clone().lerp(tip,.43),tip.clone().add(vec(.035*h,.019*h,.014*h)),.004*h,k+.41,0xffefbd,sway(.99+.1*s),sway(1+.1*s),.004)
       }
     }
   }
   for(const args of [[-4.55,1.66,.83,18],[-4.19,1.53,.56,8],[-4.56,.02,.66,13],[-3.6,-1.77,.58,9],
     [-2.01,-1.97,.78,14],[-1.73,-1.68,.46,7],[-1.12,1.45,.42,7],[-.15,-2.95,.64,10],
-    [1.04,-1.03,.45,7],[3.15,-2.7,1.07,23],[3.81,-2.55,.87,18],[4.42,-2.49,.62,12],[2.89,-2.27,.52,6],
+    [1.04,-1.03,.45,7],[3.15,-2.7,1.07,23],[3.58,-2.53,.69,10],[4.41,-2.53,.185,6],[2.89,-2.27,.52,6],
     [4.44,-.48,.51,9],[4.64,-.73,.65,12]])cluster(...args)
   // Cupped blades with a raised midrib and curved shoulders.
   function folded(batch,p,q,w,a,c,w0,w1,bow){
@@ -65,6 +67,8 @@ export function marsh(root){
   }
   function leaves(x,z,size,number,type=0){
     const y=ground(x,z)
+    if(x>.71&&x<1.89&&z< -9.15)return
+    if(x>3.86&&x<5.56&&z>-3.47&&z<-2.25)size*=.45
     for(let j=0;j<number;j++){
       const theta=j*2.4+rand()*.36
       const g=rand(),r=(.41+.54*g)*size
@@ -78,7 +82,7 @@ export function marsh(root){
   const patches=[[-4.78,1.81,.55],[-4.71,1.61,.56],[-4.3,1.85,.39],[-4.38,.63,.34],[-4.67,-1.9,.35],
     [-3.72,-1.78,.43],[-2.2,-1.98,.53],[-1.57,-2.05,.41],[-1.68,-1.48,.36],[-3.5,1.12,.32],[-2.86,1.25,.33],
     [-1.38,1.91,.34],[-.52,1.52,.38],[-.02,.12,.28],[.22,-1.34,.26],[1.05,-.86,.29],[2.39,-2.94,.43],
-    [2.93,-1.92,.47],[3.82,-1.43,.35],[4.28,-.14,.43],[4.77,-1.3,.47],[4.18,-2.12,.55],[3.58,-3.11,.44]]
+    [2.93,-1.92,.47],[3.82,-1.43,.35],[4.28,-.14,.43],[4.77,-1.3,.47],[4.12,-2.12,.28],[3.58,-3.11,.35]]
   for(let [x,z,s] of patches){
     for(let k=0;k<7;k++){
       const dx=x+cos(k*2.41)*rand()*s, dz=z+sin(k*2.41)*rand()*s
@@ -87,6 +91,7 @@ export function marsh(root){
     }
   }
   function bloom(x,z,s,type){
+    if(x>.71&&x<1.89&&z< -9.15)return
     const point=vec(x,ground(x,z)-.018,z)
     const top=point.clone().add(vec((rand()-.49)*.11,s,(rand()-.5)*.08))
     const w=s*.96
@@ -105,7 +110,7 @@ export function marsh(root){
     [-3.81,-1.86,.42,.29,14,1],[-2.56,-1.90,.62,.32,21,0],[-1.51,-2.58,.49,.31,18,1],
     [-.76,1.28,.46,.35,14,0],[-1.54,1.08,.34,.26,9,1],[.39,-.73,.42,.36,17,1],
     [.36,-2.66,.32,.24,9,0],[3.6,-1.7,.63,.31,22,0],[4.32,-1.39,.44,.29,8,1],
-    [4.28,-.43,.55,.31,21,2],[4.1,-2.89,.47,.33,16,1],[3.12,-2.21,.34,.28,11,1]]
+    [4.28,-.43,.55,.31,21,2],[4.05,-2.63,.43,.19,13,1],[3.12,-2.21,.34,.28,11,1]]
   for(let [x,z,r,h,n,type] of flecks){
     for(let j=0;j<n;j++){
       const a=rand()*tau,b=rand()**.59*r
