@@ -44,26 +44,26 @@ export function morning(scene,lake){
       c+=.042*g+.053*sin(7.*x+seed);
       float h=q.y+.018*g-.027*sin(2.*x+seed);
       float base=-.075-.078*arc(x,.17,.82)+.014*cos(15.*x);
-      float b=smoothstep(base-.026,base+.031,h)*(1.-smoothstep(c-.031,c+.021,h));
+      float b=smoothstep(base-.076,base+.128,h)*(1.-smoothstep(c-.114,c+.068,h));
       b*=1.-smoothstep(.69,1.02,abs(x));
       float edge=smoothstep(c-.16,c-.025,h);
       float fold=max(1.38*arc(x,.34,.38),1.44*arc(x,-.34,.24))+.09*g;
-      float light=smoothstep(fold-.013,fold+.065,h);
-      vec3 milk=mix(vec3(.715,.829,.981),vec3(.994,.994,1.),.26+.58*light+.13*h);
+      float light=smoothstep(fold-.068,fold+.238,h);
+      vec3 milk=mix(vec3(.694,.816,.849),vec3(1.,.983,.907),.26+.58*light+.13*h);
       milk=mix(milk,vec3(1.,.996,.90),edge*.84);
       float tail=(1.-smoothstep(.0,.038,abs(q.y+.198+.02*g)))*arc(x,.22,.79);
       tail+=.47*(1.-smoothstep(.0,.024,abs(q.y+.294)))*arc(x,-.21,.72);
-      return mix(sky,milk,strength*min(1.,b+.64*tail));
+      return mix(sky,milk,strength*.62*min(1.,b+.49*tail));
     }
     void main(){
       vec2 uv=screen;
       vec3 sunDir=mat3(viewMatrix)*solar;
       float aspect=mirrorSize.x/mirrorSize.y;
       float r=length(sunPlane)/16.76;
-      vec3 color=mix(vec3(.891,.976,.914),vec3(.673,.917,.966),smoothstep(.06,.70,uv.y));
-      color=mix(color,vec3(.285,.603,.89),smoothstep(.61,1.09,uv.y));
-      color=mix(color,vec3(.69,.902,.89),.48*smoothstep(.43,.76,length(uv-vec2(.53,.64))));
-      color=mix(color,vec3(1.,.939,.69),.77*exp(-4.72*r*r));
+      vec3 color=mix(vec3(.873,.96,.904),vec3(.868,.925,.885),smoothstep(.06,.70,uv.y));
+      color=mix(color,vec3(.331,.658,.816),smoothstep(.61,1.09,uv.y));
+      color=mix(color,vec3(.645,.837,.855),.48*smoothstep(.43,.76,length(uv-vec2(.53,.64))));
+      color=mix(color,vec3(1.,.859,.618),.81*exp(-4.16*r*r));
       vec2 p=vec2((uv.x-.5)*aspect+.5+.032*sunDir.x+.016*cloudShift.x,uv.y);
       color=cloudBank(color,p,vec2(1.15,.654),vec2(.472,.137),.89,1.1);
       color=cloudBank(color,p,vec2(1.5,.89),vec2(.31,.108),.84,9.1);
@@ -76,8 +76,8 @@ export function morning(scene,lake){
       color=cloudBank(color,p,vec2(.94,.602),vec2(.557,.029),.51,2.5);
       color=cloudBank(color,p,vec2(-.12,.543),vec2(.59,.057),.57,.4);
       float halo=.88*exp(-r*6.79)+.36*exp(-r*r*131.);
-      color=mix(color,vec3(1.,.946,.714),min(1.,halo));
-      color=mix(color,vec3(1.,.99,.87),.76*exp(-max(.0,r-.034)*25.2));
+      color=mix(color,vec3(1.,.924,.708),min(1.,halo));
+      color=mix(color,vec3(1.,.983,.895),.76*exp(-max(.0,r-.034)*25.2));
       color=mix(color,vec3(1.,1.,.99),1.-smoothstep(.033,.0355,r));
       gl_FragColor=sRGBTransferEOTF(vec4(color,1.));
       #include <colorspace_fragment>

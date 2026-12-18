@@ -130,11 +130,11 @@ export function toon(lightness=1,flat=.13){
         // Three painted values. The warmest light rolls off on white feathers.
         float trans=smoothstep(-.36,-.21,light);
         float hi=smoothstep(.41,.54,light)*s;
-        vec3 shade=mix(vec3(.376,.527,.724),vec3(.137,.463,.559),leaf);
-        vec3 mid=mix(vec3(.836,.921,.978),vec3(.77,.904,.831),leaf);
+        vec3 shade=mix(vec3(.376,.527,.724),vec3(.092,.376,.481),leaf);
+        vec3 mid=mix(vec3(.836,.921,.978),vec3(.684,.856,.796),leaf);
         vec3 value=mix(shade,mid,trans);
-        value=mix(value,vec3(1.31,1.161,.903),hi);
-        value*=mix(vec3(.365,.571,.807),vec3(1.),s);
+        value=mix(value,vec3(1.36,1.167,.863),hi);
+        value*=mix(vec3(.339,.525,.781),vec3(1.),s);
         value+=vec3(.285,.222,.134)*down*(1.-s)*smoothstep(-.91,.61,n.y);
         vec3 c=value*tint*brightness;
 

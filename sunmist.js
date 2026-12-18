@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {waterOptics} from './waterlight.js'
+import {mistField} from './morningFog.js'
 import {projectionGLSL} from './dawn.js'
 import {uniforms} from './land.js'
 import {illumination,portable} from './lights.js'
@@ -23,11 +24,12 @@ export function sunlightVolume(renderer){
   const air=new T.WebGLRenderTarget(2,2,{depthBuffer:false})
   const inverse={value:new T.Matrix4()},pixel={value:new T.Vector2()}
   const scatter=screenPass(new T.ShaderMaterial({
-    uniforms:{...illumination,inversePV:inverse,distances:{value:depth},source:{value:physical.texture}},
+    uniforms:{...illumination,fogWeather:{value:mistField()},inversePV:inverse,distances:{value:depth},source:{value:physical.texture}},
     vertexShader:fullscreen,
     fragmentShader:`
       varying vec2 st;
-      uniform sampler2D distances,source;
+      uniform sampler2D distances,source,coverField;
+      uniform highp sampler3D fogWeather;
       uniform highp sampler2DShadow sunDepth;
       uniform mat4 sunProj,inversePV;
       uniform vec3 solar;
@@ -78,25 +80,51 @@ export function sunlightVolume(renderer){
         float l=max(0.,max(max(lo.x,lo.y),lo.z));
         float h=min(endD,min(min(hi.x,hi.y),hi.z));
         if(h<=l){gl_FragColor=vec4(0.,0.,0.,rays);return;}
-        const int N=${portable?13:24};
+        // Accumulate optical depth from the eye to the first visible
+        // surface, in world units. The low fog catches the sun through real
+        // gaps in the trees, even when the camera turns away from the light.
+        const int N=${portable?16:31};
         float stepD=(h-l)/float(N);
         float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-        vec3 p=near+dir*(l+stepD*(.29+.42*jitter));
-        float lum=0.,soft=0.;
+        vec3 p=near+dir*(l+stepD*(.19+.62*jitter));
+        float lum=0.,soft=0.,through=1.;
+        float phase=.972+.182*max(.0,dot(dir,solar));
+        float closeView=smoothstep(2.1,8.37,length(inversePV[1].xyz));
+        float hazeScale=mix(.39,1.,closeView);
+        vec2 drift=vec2(.83*cloudShift.x+.28*cloudShift.y,.49*cloudShift.y);
+        vec3 flow=vec3(drift.x,.027*sin(breeze),drift.y);
         #pragma unroll_loop_start
-        for ( int i = 0; i < ${portable?13:24}; i ++ ) {
+        for ( int i = 0; i < ${portable?16:31}; i ++ ) {
          {
           vec3 sc=(sunProj*vec4(p,1.)).xyz*.5+.5;
           float sun=textureLod(sunDepth,sc-vec3(0.,0.,.00013),0.);
-          vec3 cloud=cloudAt(p);
-          float hem=(1.-smoothstep(3.1,7.4,p.y))*smoothstep(.0,.325,p.y);
-          hem*=1.-smoothstep(8.7,11.8,abs(p.x));
-          hem*=1.-smoothstep(8.2,10.4,abs(p.z+5.2));
-          hem*=1.-.67*smoothstep(2.1,6.7,p.y);
-          float mist=.79+.21*cos(1.73*p.z+.72*p.x+breeze);
-          float light=hem*stepD*mist;
-          lum+=light*sun*(.0008+.0037*cloud.r+.080*cloud.g*(.7+.53*cloud.b));
-          soft+=light*(1.-sun)*.0075;
+          vec4 cloud=skyGaps(p);
+          float edge=(1.-smoothstep(7.22,10.52,abs(p.x)))*(1.-smoothstep(7.24,10.11,abs(p.z+5.)));
+          float high=(1.-smoothstep(2.5,6.28,p.y));
+          vec3 coord=(p-flow)*vec3(.047,.319,.052);
+          float vapor=textureLod(fogWeather,coord,0.).r;
+          float density=smoothstep(.265,.728,vapor);
+          float ground=textureLod(coverField,(p.xz+vec2(10.,15.))*.05,0.).a*4.23-2.7;
+          float bottom=max(.0,ground);
+          float y=max(.0,p.y-.58*bottom);
+          float blanket=1.-smoothstep(.064,.38+1.04*density,y);
+          float basin=1.-smoothstep(.32,1.55,bottom);
+          float low=blanket*(.034+.966*density*density)*(.48+.52*basin);
+          // The two windows at the cut retain a clear view of the fish.
+          low*=.23+.77*(1.-smoothstep(-2.24,3.81,p.z));
+          // Narrow openings resolve within the broader pool of direct sun.
+          // Give light over the far grove room to descend into the basin.
+          float bank=1.-smoothstep(-8.,1.9,p.z);
+          float shaft=(.081*cloud.g+.347*cloud.a)*(.59+.79*cloud.b)*(.52+.88*vapor);
+          shaft*=.51+.49*bank;
+          float warm=sun*(.204*low*(.32+.77*cloud.r)+high*(.0015+.0047*cloud.r+shaft));
+          float cool=(.123*low+.0025*high)*(1.-.78*sun*cloud.r);
+          float sigma=warm+cool;
+          float lost=through*(1.-exp(-sigma*stepD*edge*hazeScale));
+          float light=lost*warm/max(.00001,sigma);
+          lum+=light;
+          soft+=lost-light;
+          through-=lost;
           p+=dir*stepD;
          }
         }
@@ -104,8 +132,7 @@ export function sunlightVolume(renderer){
         // Pack the lit areas into the otherwise unused blue channel.
         vec3 rgb=texture2D(source,st).rgb;
         float lit=smoothstep(.55,.941,dot(rgb,vec3(.253,.689,.058)))*step(z,.999);
-        float phase=.76+.79*max(.0,dot(dir,solar));
-        gl_FragColor=vec4(lum*phase*min(1.,6.6/(h-l)),soft,lit,rays);
+        gl_FragColor=vec4(min(1.,lum*phase),soft,lit,rays);
       }`
   }))
   const finish=screenPass(new T.ShaderMaterial({
@@ -164,9 +191,10 @@ export function sunlightVolume(renderer){
         layers+=texture2D(veil,st-pixel*vec2(-.7,1.2)).rga*.15;
         vec2 air=layers.xy;
         c=mix(c,vec3(.43,.947,.767),layers.z*.84);
-        c=mix(c,vec3(.25,.53,.56),clamp(air.y*.57,0.,.31));
-        float intensity=1.-exp(-air.x);
-        c=c*(1.-intensity*.58)+vec3(1.11,.885,.461)*intensity;
+        // Sun-facing vapour picks up honey and ivory, while the shaded
+        // pockets retain cool sage. No tint outside the actual air volume.
+        float thickness=min(.91,air.x+air.y);
+        c=c*(1.-thickness*.90)+vec3(1.145,.88,.515)*air.x+vec3(.383,.519,.502)*air.y;
         // A very soft bloom on actual bright petals, water and ivory only.
         float halo=glow(vec2(1.49,.71))+glow(vec2(-.71,1.49));
         halo+=.64*(glow(vec2(3.68,-1.26))+glow(vec2(1.26,3.68)));
