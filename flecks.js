@@ -9,12 +9,12 @@ import {projectionGLSL} from './dawn.js'
 export function flecks(scene){
   seedShapes(81991)
   const spots=[],params=[]
-  for(let i=0;i<642;i++){
+  for(let i=0;i<361;i++){
     const x=rand()*19.78-9.89,z=rand()*14.34-10.82
     if(surfaceAt(x,z)>-.202)continue
     const bright=rand()**2
     spots.push(x,.0,z*Z_SCALE)
-    params.push(rand()*tau,2+Math.floor(rand()*3),.072+bright*.171,rand())
+    params.push(rand()*tau,1+Math.floor(rand()*3),.066+bright*.107,rand())
   }
   const geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(spots,3))
@@ -44,7 +44,7 @@ export function flecks(scene){
         float light=clearSun(p);
         vec3 eye=vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]);
         float aligned=max(.0,dot(eye,reflect(-solar,vec3(.0,1.,.0))));
-        gain=glint*light*(.298+.728*aligned)*smoothstep(.018,.29,eye.y);
+        gain=glint*light*(.23+.465*aligned)*smoothstep(.018,.29,eye.y);
         wide=params.w;
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         gl_PointSize=clamp(.5*pixelHeight*projectionMatrix[1][1]*params.z*(.42+.91*glint),1.45,48.);
@@ -57,7 +57,7 @@ export function flecks(scene){
         vec2 q=abs(gl_PointCoord-.5)*2.;
         float aura=exp(-5.82*dot(q,q));
         vec2 side=q*vec2(.93,1.41-.55*wide);
-        float star=1.-smoothstep(.52,1.02,sqrt(side.x)+sqrt(side.y));
+        float star=1.-smoothstep(.42,1.02,sqrt(side.x*.84)+sqrt(side.y*1.49));
         float spark=1.-smoothstep(.031,.13,length(q*vec2(.64,1.8)));
         gl_FragColor=vec4(1.,.94,.68,texture(sunDepth,shadowTest)*min(1.,gain*(.241*aura+star+.42*spark)));
       }`

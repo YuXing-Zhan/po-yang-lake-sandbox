@@ -36,34 +36,79 @@ vec3 submerged(vec3 paint,vec3 p,vec3 eye){
 }
 `
 
+// The advecting waves are evaluated in model metres on both faces of the
+// cut, the floating leaves and the reflecting surface. h, dh/dx, dh/dz
+// all come from the same phase. Frequencies wrap over the studio loop.
+export const swell=`
+    uniform vec3 impulses[3];
+    vec3 carrier(vec2 p,vec2 k,float phase,float height){
+      float u=dot(p,k)+phase;
+      return height*vec3(sin(u),k*cos(u));
+    }
+    vec4 windWaves(vec2 p,float t){
+      float windFront=sin(dot(p,vec2(.673,-.847))-.69*sin(t))+
+                .64*cos(dot(p,vec2(1.075,.377))-t+.31*sin(1.76*p.y-t));
+      float windAmount=smoothstep(-.95,1.24,windFront);
+      // A long swell and a crossing train of shorter wind waves. Almost
+      // flat pools remain between the rippled patches.
+      vec3 slow=carrier(p,vec2(1.78,3.133),.68-2.*t,.0051)
+               +carrier(p,vec2(4.56,.752),2.96-2.*t,.00337)
+               +carrier(p,vec2(.43,6.83),1.18-3.*t,.00198);
+      vec3 fine=carrier(p,vec2(6.223,8.04),2.67-4.*t,.00138)
+               +carrier(p,vec2(-2.9,12.34),3.06-4.*t,.00117)
+               +carrier(p,vec2(11.43,10.06),.24-5.*t,.00081)
+               +carrier(p,vec2(4.61,20.52),4.62-6.*t,.00067);
+      // The shortest components stay below the mesh's displacement threshold
+      // but catch little strokes of light as a group crosses an opening.
+      fine+=carrier(p,vec2(11.43,27.41),1.91-7.*t,.00032)
+           +carrier(p,vec2(-2.14,32.82),3.41-7.*t,.00019);
+      vec3 wave=slow*(.54+.47*windAmount)+fine*(.23+.77*windAmount);
+      return vec4(wave,windAmount);
+    }
+    // Radial displacements and slopes are evaluated together, with a flat
+    // centre and a faster leading wave. Width grows with distance.
+    vec2 disturbance(float d,float age,float speed,float size){
+      float travel=age*speed;
+      float radius=travel+.042*sqrt(max(.0,travel));
+      float width=size*.87+.035*radius;
+      float front=(d-radius)/width;
+      float tail=(d-radius*.82+size*1.47)/(width*1.21);
+      float ahead=exp(-front*front);
+      float behind=exp(-tail*tail);
+      float fade=smoothstep(.0,.122,age)*(1.-smoothstep(.08,2.67,age))
+        *smoothstep(.0,size*1.66,d);
+      float lift=(ahead-.477*behind)*.0086;
+      float grad=(-front*ahead+.394*tail*behind)*.0172/width;
+      return vec2(lift,grad)*fade;
+    }
+    float wave(vec2 p){
+      vec2 xz=p*vec2(1.,1.369863);
+      float y=windWaves(xz,clockSec*.62831853).x;
+      for(int i=0;i<3;i++){
+        vec3 tap=impulses[i];
+        float age=clockSec-tap.z;
+        if(age>.0&&age<2.67)y+=disturbance(length(xz-tap.xy),age,.96,.063).x;
+      }
+      return y;
+    }
+`
+
 export const lakeBrush=`
-// Two long travelling waves interleave with small capillary crests in their
-// lee. xy are slopes, z is an irregular pen stroke, w is the wind exposure.
-vec4 ripples(vec2 uv,float time){
-  vec2 q=uv;
-  uv+=.114*vec2(sin(q.y*1.82-.76*q.x+time),cos(q.x*2.37+.52*q.y-time));
-  float sweep=sin(uv.y*3.48+uv.x*.72-2.*time+.55*sin(uv.x*2.+time));
-  float a=uv.y*16.1+uv.x*3.14+1.87*sweep+time*2.+1.71*sin(uv.x*2.17-time);
-  float b=uv.y*18.13-uv.x*8.29+time*3.+1.34*sin(uv.x*2.85+uv.y*4.97+time);
-  float c=uv.y*36.7+uv.x*8.1+time*5.+2.19*cos(uv.x*3.31-uv.y*4.26-time);
-  vec2 tilt=vec2(.54*cos(a)-.46*cos(b)+.28*sin(uv.x*6.27-uv.y*3.08-time),
-                  cos(a)+.56*cos(b)+.24*cos(c));
-  float mark=.46*sin(a)+.35*sin(b)+.19*sin(c);
-  float wind=.52+.28*sin(uv.y*2.41-uv.x*1.24+sin(uv.x+time))+.19*cos(uv.x*2.+uv.y*2.-time);
-  float shell=.5+.5*cos(uv.y*3.98+uv.x+.62*sin(q.y*.57-time));
-  return vec4(tilt*(.53+.47*shell),mark,wind);
-}
-// A ripple marks the edge of a displaced patch of water. The dark side and
-// incomplete warm crest give each wave a volume, including at grazing angles.
-vec3 wavelet(vec2 delta,float radius,float width,float age,float t){
-  float d=length(delta);
-  vec2 radial=delta/max(.001,d);
-  float s=d-radius+.009*sin(13.*delta.x+6.*delta.y+2.*t)+.006*sin(21.*delta.y-t);
-  float breakup=.61+.20*sin(18.6*delta.x-3.16*delta.y+t)+.19*cos(13.3*delta.y+2.*t);
-  float facing=dot(radial,normalize(vec2(-.81,-.52)));
-  float fade=smoothstep(.0,.087,age)*(1.-smoothstep(.47,2.61,age));
-  float top=(1.-smoothstep(.0,width,abs(s)))*(.74-.26*facing);
-  float trough=1.-smoothstep(.0,width*1.71,abs(s+width*1.22));
-  return vec3(top,trough,sin(s*31.)*exp(-s*s*41.))*breakup*fade;
-}
+    // Slopes bend both the reflections and the highlights. Only the slope
+    // turned into the light receives a broken trace of creamy reflected sky.
+    void ripple(inout vec2 grad,inout float shine,inout float low,vec2 delta,
+                float age,float speed,float width,float strength,vec2 eye,float t){
+      if(age<=.0||age>2.67||strength<.001)return;
+      float d=length(delta);
+      vec2 dir=delta/max(.001,d);
+      vec2 wave=disturbance(d,age,speed,width);
+      float a=dot(dir,vec2(.65,.76));
+      float b=dot(dir,eye);
+      float facets=.56+.25*sin(8.*delta.x-11.*delta.y-t)+.19*cos(13.*delta.x+7.*delta.y+t);
+      float turn=.31+.53*a+.29*b;
+      grad+=dir*(wave.y*strength);
+      float light=(.34+.66*facets)*strength;
+      shine+=light*(smoothstep(.014,.137,wave.y*turn)+.127*smoothstep(.007,.099,abs(wave.y)));
+      low+=light*smoothstep(.009,.106,-wave.y*turn);
+    }
 `

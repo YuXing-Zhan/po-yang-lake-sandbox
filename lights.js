@@ -23,6 +23,7 @@ const sunProj=new T.Matrix4().multiplyMatrices(light.projectionMatrix,light.matr
 const mirror=new T.OrthographicCamera()
 const reflection=new T.WebGLRenderTarget(1024,640)
 export const illumination={
+  sunDisc:{value:vec(-10.793,4.21,-7.719)},
   openings:{value:cloudPlate()},cloudShift:{value:new T.Vector2()},
   shoreLife:{value:Array.from({length:4},()=>new T.Vector4(0,0,.15,0))},volumeLight:{value:null},coverField:{value:null},breeze:{value:0},solar:{value:solar},sunDepth:{value:depth},sunProj:{value:sunProj},
   reflectUV:{value:new T.Vector2()},mirrorMap:{value:reflection.texture},mirrorPass:{value:0},mirrorSize:{value:new T.Vector2(1024,640)}

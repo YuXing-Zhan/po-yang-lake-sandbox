@@ -152,10 +152,10 @@ export function sunlightVolume(renderer){
         c*=1.-vec3(.127,.096,.057)*min(edges.x+.66*edges.y,1.55)*strength;
         float seconds=clockSec-wake.z;
         if(seconds>.0&&seconds<2.65){
-          float distanceToRing=length(lakeDelta)-1.04*seconds;
-          float cloud=exp(-18.*distanceToRing*distanceToRing)*(1.-smoothstep(.08,2.65,seconds));
+          float distanceToRing=length(lakeDelta)-.96*seconds-.042*sqrt(.96*seconds);
+          float cloud=exp(-43.*distanceToRing*distanceToRing)*(1.-smoothstep(.08,2.65,seconds));
           float highlight=smoothstep(.33,.91,c.g)*smoothstep(-.08,.12,c.b-c.r);
-          c+=vec3(.117,.104,.061)*cloud*highlight;
+          c+=vec3(.049,.037,.012)*cloud*highlight*step(z,.999);
         }
         vec3 layers=texture2D(veil,st).rga*.4;
         layers+=texture2D(veil,st+pixel*vec2(1.2,.7)).rga*.15;

@@ -4271,35 +4271,23 @@ vec3 submerged(vec3 paint,vec3 p,vec3 eye){
   return paint*transmit+deep*(1.-transmit);
 }
 `,d1=`
-// Two long travelling waves interleave with small capillary crests in their
-// lee. xy are slopes, z is an irregular pen stroke, w is the wind exposure.
-vec4 ripples(vec2 uv,float time){
-  vec2 q=uv;
-  uv+=.114*vec2(sin(q.y*1.82-.76*q.x+time),cos(q.x*2.37+.52*q.y-time));
-  float sweep=sin(uv.y*3.48+uv.x*.72-2.*time+.55*sin(uv.x*2.+time));
-  float a=uv.y*16.1+uv.x*3.14+1.87*sweep+time*2.+1.71*sin(uv.x*2.17-time);
-  float b=uv.y*18.13-uv.x*8.29+time*3.+1.34*sin(uv.x*2.85+uv.y*4.97+time);
-  float c=uv.y*36.7+uv.x*8.1+time*5.+2.19*cos(uv.x*3.31-uv.y*4.26-time);
-  vec2 tilt=vec2(.54*cos(a)-.46*cos(b)+.28*sin(uv.x*6.27-uv.y*3.08-time),
-                  cos(a)+.56*cos(b)+.24*cos(c));
-  float mark=.46*sin(a)+.35*sin(b)+.19*sin(c);
-  float wind=.52+.28*sin(uv.y*2.41-uv.x*1.24+sin(uv.x+time))+.19*cos(uv.x*2.+uv.y*2.-time);
-  float shell=.5+.5*cos(uv.y*3.98+uv.x+.62*sin(q.y*.57-time));
-  return vec4(tilt*(.53+.47*shell),mark,wind);
-}
-// A ripple marks the edge of a displaced patch of water. The dark side and
-// incomplete warm crest give each wave a volume, including at grazing angles.
-vec3 wavelet(vec2 delta,float radius,float width,float age,float t){
-  float d=length(delta);
-  vec2 radial=delta/max(.001,d);
-  float s=d-radius+.009*sin(13.*delta.x+6.*delta.y+2.*t)+.006*sin(21.*delta.y-t);
-  float breakup=.61+.20*sin(18.6*delta.x-3.16*delta.y+t)+.19*cos(13.3*delta.y+2.*t);
-  float facing=dot(radial,normalize(vec2(-.81,-.52)));
-  float fade=smoothstep(.0,.087,age)*(1.-smoothstep(.47,2.61,age));
-  float top=(1.-smoothstep(.0,width,abs(s)))*(.74-.26*facing);
-  float trough=1.-smoothstep(.0,width*1.71,abs(s+width*1.22));
-  return vec3(top,trough,sin(s*31.)*exp(-s*s*41.))*breakup*fade;
-}
+    // Slopes bend both the reflections and the highlights. Only the slope
+    // turned into the light receives a broken trace of creamy reflected sky.
+    void ripple(inout vec2 grad,inout float shine,inout float low,vec2 delta,
+                float age,float speed,float width,float strength,vec2 eye,float t){
+      if(age<=.0||age>2.67||strength<.001)return;
+      float d=length(delta);
+      vec2 dir=delta/max(.001,d);
+      vec2 wave=disturbance(d,age,speed,width);
+      float a=dot(dir,vec2(.65,.76));
+      float b=dot(dir,eye);
+      float facets=.56+.25*sin(8.*delta.x-11.*delta.y-t)+.19*cos(13.*delta.x+7.*delta.y+t);
+      float turn=.31+.53*a+.29*b;
+      grad+=dir*(wave.y*strength);
+      float light=(.34+.66*facets)*strength;
+      shine+=light*(smoothstep(.014,.137,wave.y*turn)+.127*smoothstep(.007,.099,abs(wave.y)));
+      low+=light*smoothstep(.009,.106,-wave.y*turn);
+    }
 `;function f1(e,t){let n=[],r=[],i=[],a=[0,.068,.114,.26,.386,.535,.632,.728,.825,.912,.961,1],o=[5718852,7754567,9594183,0xad7c54,0xb4875c,0xc6996b,0xd5ab75,0xdfb67e,0xe7bf87,0xc59962,8545089,5464897],s=[3295313,4345936,5792091,7829607,9341292,0xa69f7a,0xb0ad82,0xb1b58a,0x98a581,7504491,4416855,2645586],c=a.length;for(let e=0;e<t.length;e++){let[l,u,d,f]=t[e],p=n.length/3,m=[.93,.82,1,1.03][f],h=S0((.13-u)/.98),g=.095*K(.93*l+d*.88)+.054*K(.64*l-1.44*d)+.021*q(1.98*l+d*.69),_=.024*K(4.31*l-2.74*d)+.014*q(7.1*d+5.82*l),v=x0(.26/(u-tv));for(let e=0;e<c;e++){let f=a[e],y=g+.036*q(l*1.9+1.66*d+f*7.1)+_*.44,b=f+f*(1-f)*y,x=S0((f-.25)/.67),S=(1-x)*Math.min(b*1.81,(u-tv)*b)+x*(u-tv)*(b+(1-b)*(.19-.28*v)),C=e===c-1?u:tv+S,w=new Si(o[e]).lerp(new Si(s[e]),h);if(e>=c-3&&w.lerp(new Si(4744523),.49*S0((u-.065)/.226)),w.multiplyScalar(m*(.99+.052*q(.92*l+1.37*d)+_)),n.push(l,C,d),r.push(w.r,w.g,w.b),e){let n=p+e-1,r=(n+c)%(t.length*c);i.push(n,r,r+1,n,r+1,n+1)}}}let l=new rl({side:2,vertexColors:!0,vertexShader:`
       varying vec3 earth;
       varying vec3 p;
@@ -4330,7 +4318,7 @@ float clearSun(vec3 p){
   vec3 m=cloudAt(p);
   return .095+.905*m.r;
 }
-`,m1=512,h1=511,g1=e=>Math.max(0,Math.min(h1,e));function _1(e,t,n=!1){let r=new Float32Array(e.length),i=n?m1:1,a=2*t+1;for(let o=0;o<m1;o++){let s=n?o:o*m1,c=0;for(let n=-t;n<=t;n++)c+=e[s+g1(n)*i];for(let n=0;n<m1;n++)r[s+i*n]=c/a,c+=e[s+g1(n+t+1)*i]-e[s+g1(n-t)*i]}return r}function v1(e,t){return _1(_1(_1(_1(e,t),t,!0),t),t,!0)}function y1(e){let{geometry:t}=e.getObjectByName(`湖洲 · 地表`),{nx:n,nz:r}=t.userData.divisions,i=t.getAttribute(`position`).array,a=new Float32Array(m1*m1);for(let e=0;e<m1;e++){let t=(e+.5)*r/m1,o=Math.floor(t),s=t-o;for(let t=0;t<m1;t++){let r=(t+.5)*n/m1,c=Math.floor(r),l=r-c,u=((n+1)*o+c)*3+1,d=u+(n+1)*3;a[e*m1+t]=l+s<1?i[u]*(1-l-s)+i[u+3]*l+i[d]*s:i[d+3]*(l+s-1)+i[u+3]*(1-s)+i[d]*(1-l)}}return a}var b1=(...e)=>new V(...e),x1=typeof matchMedia==`function`&&matchMedia(`(pointer: coarse)`).matches&&!new URLSearchParams(location.search).has(`studio`),S1=b1(-1.16,.99,-.63).normalize(),C1=new mu(-15.25,15.25,13.75,-13.75,.5,51);C1.position.copy(S1).multiplyScalar(25).add(b1(0,.7,-5)),C1.lookAt(0,.7,-5),C1.updateMatrixWorld();var w1=x1?1664:3072,T1=x1?1472:2816,E1=new sc(w1,T1,g);E1.compareFunction=515,E1.minFilter=E1.magFilter=c;var e0=new dr(w1,T1,{depthTexture:E1}),t0=new mr().multiplyMatrices(C1.projectionMatrix,C1.matrixWorldInverse),n0=new mu,r0=new dr(1024,640),i0={openings:{value:function(){let e=new Uint8Array(1048576),{abs:t,exp:n,sin:r,cos:i,min:a,max:o}=Math,s=(e,t)=>n(-e*e/(t*t));for(let t=0;t<512;t++){let n=(t+.5)*44/512-24;for(let c=0;c<512;c++){let l=(c+.5)*44/512-18,u=l-.41*n,d=r(.51*n+.34*l)+.38*i(1.41*n-.54*l)+.16*r(3.72*l+.56*n),f=u+.54*d+.14*r(2.12*u-.32*n),p=.98*s(f-1.28,2.73)+.71*s(f+4.72,1.98)+.81*s(f-8.62,2.06)+.69*s(f-13.56,1.65)+.49*s(f+9.78,1.21),m=.49*r(.57*n-.18*l)+.32*r(.58*n+1.26*l)+.22*i(l*1.97-1.45*n)+.13*i(l*2.65+3.28*n),h=o(0,a(1,(p+.25*m-.134)*1.57));h=h*h*(3-2*h);let g=l-.668*n+.072*d,_=1.04*s(g-.74,.254)+.92*s(g-2.47,.135)+.59*s(g-1.97,.072)+.6*s(g+.14,.083)+.91*s(g+3.18,.34)+.74*s(g+2.62,.119)+.58*s(g+5.93,.126)+.85*s(g-8.13,.425)+.54*s(g-7.47,.115)+.74*s(g-12.79,.44),v=.76+.24*i(8.5*g+.46*r(n)+1.35*i(3.21*g)),y=(t*512+c)*4;e[y]=Math.round(255*h),e[y+1]=Math.round(255*a(1,_*v*(.66+.34*h))),e[y+2]=Math.round(255*a(1,o(0,.51+.32*m))),e[y+3]=255}}let l=new ys(e,512,512,E);return l.name=`云隙 · 晨光投影`,l.magFilter=l.minFilter=c,l.needsUpdate=!0,l}()},cloudShift:{value:new B},shoreLife:{value:Array.from({length:4},()=>new lr(0,0,.15,0))},volumeLight:{value:null},coverField:{value:null},breeze:{value:0},solar:{value:S1},sunDepth:{value:E1},sunProj:{value:t0},reflectUV:{value:new B},mirrorMap:{value:r0.texture},mirrorPass:{value:0},mirrorSize:{value:new B(1024,640)}},a0=1,o0=2;C1.layers.set(o0),n0.layers.set(a0);function s0(e,t=!0,n=!0){return t&&e.layers.enable(a0),n&&e.layers.enable(o0),e}var c0=`
+`,m1=512,h1=511,g1=e=>Math.max(0,Math.min(h1,e));function _1(e,t,n=!1){let r=new Float32Array(e.length),i=n?m1:1,a=2*t+1;for(let o=0;o<m1;o++){let s=n?o:o*m1,c=0;for(let n=-t;n<=t;n++)c+=e[s+g1(n)*i];for(let n=0;n<m1;n++)r[s+i*n]=c/a,c+=e[s+g1(n+t+1)*i]-e[s+g1(n-t)*i]}return r}function v1(e,t){return _1(_1(_1(_1(e,t),t,!0),t),t,!0)}function y1(e){let{geometry:t}=e.getObjectByName(`湖洲 · 地表`),{nx:n,nz:r}=t.userData.divisions,i=t.getAttribute(`position`).array,a=new Float32Array(m1*m1);for(let e=0;e<m1;e++){let t=(e+.5)*r/m1,o=Math.floor(t),s=t-o;for(let t=0;t<m1;t++){let r=(t+.5)*n/m1,c=Math.floor(r),l=r-c,u=((n+1)*o+c)*3+1,d=u+(n+1)*3;a[e*m1+t]=l+s<1?i[u]*(1-l-s)+i[u+3]*l+i[d]*s:i[d+3]*(l+s-1)+i[u+3]*(1-s)+i[d]*(1-l)}}return a}var b1=(...e)=>new V(...e),x1=typeof matchMedia==`function`&&matchMedia(`(pointer: coarse)`).matches&&!new URLSearchParams(location.search).has(`studio`),S1=b1(-1.16,.99,-.63).normalize(),C1=new mu(-15.25,15.25,13.75,-13.75,.5,51);C1.position.copy(S1).multiplyScalar(25).add(b1(0,.7,-5)),C1.lookAt(0,.7,-5),C1.updateMatrixWorld();var w1=x1?1664:3072,T1=x1?1472:2816,E1=new sc(w1,T1,g);E1.compareFunction=515,E1.minFilter=E1.magFilter=c;var e0=new dr(w1,T1,{depthTexture:E1}),t0=new mr().multiplyMatrices(C1.projectionMatrix,C1.matrixWorldInverse),n0=new mu,r0=new dr(1024,640),i0={sunDisc:{value:b1(-10.793,4.21,-7.719)},openings:{value:function(){let e=new Uint8Array(1048576),{abs:t,exp:n,sin:r,cos:i,min:a,max:o}=Math,s=(e,t)=>n(-e*e/(t*t));for(let t=0;t<512;t++){let n=(t+.5)*44/512-24;for(let c=0;c<512;c++){let l=(c+.5)*44/512-18,u=l-.41*n,d=r(.51*n+.34*l)+.38*i(1.41*n-.54*l)+.16*r(3.72*l+.56*n),f=u+.54*d+.14*r(2.12*u-.32*n),p=.98*s(f-1.28,2.73)+.71*s(f+4.72,1.98)+.81*s(f-8.62,2.06)+.69*s(f-13.56,1.65)+.49*s(f+9.78,1.21),m=.49*r(.57*n-.18*l)+.32*r(.58*n+1.26*l)+.22*i(l*1.97-1.45*n)+.13*i(l*2.65+3.28*n),h=o(0,a(1,(p+.25*m-.134)*1.57));h=h*h*(3-2*h);let g=l-.668*n+.072*d,_=1.04*s(g-.74,.254)+.92*s(g-2.47,.135)+.59*s(g-1.97,.072)+.6*s(g+.14,.083)+.91*s(g+3.18,.34)+.74*s(g+2.62,.119)+.58*s(g+5.93,.126)+.85*s(g-8.13,.425)+.54*s(g-7.47,.115)+.74*s(g-12.79,.44),v=.76+.24*i(8.5*g+.46*r(n)+1.35*i(3.21*g)),y=(t*512+c)*4;e[y]=Math.round(255*h),e[y+1]=Math.round(255*a(1,_*v*(.66+.34*h))),e[y+2]=Math.round(255*a(1,o(0,.51+.32*m))),e[y+3]=255}}let l=new ys(e,512,512,E);return l.name=`云隙 · 晨光投影`,l.magFilter=l.minFilter=c,l.needsUpdate=!0,l}()},cloudShift:{value:new B},shoreLife:{value:Array.from({length:4},()=>new lr(0,0,.15,0))},volumeLight:{value:null},coverField:{value:null},breeze:{value:0},solar:{value:S1},sunDepth:{value:E1},sunProj:{value:t0},reflectUV:{value:new B},mirrorMap:{value:r0.texture},mirrorPass:{value:0},mirrorSize:{value:new B(1024,640)}},a0=1,o0=2;C1.layers.set(o0),n0.layers.set(a0);function s0(e,t=!0,n=!0){return t&&e.layers.enable(a0),n&&e.layers.enable(o0),e}var c0=`
 
 uniform sampler2D coverField;
 uniform highp sampler3D volumeLight;
@@ -4415,24 +4403,55 @@ float diffuseShadow(vec3 world){
 }
 `,l0=new WeakMap;function u0(e){if(l0.has(e))return l0.get(e);let t=e.isShaderMaterial?new rl({uniforms:e.uniforms,defines:e.defines,vertexShader:e.vertexShader,fragmentShader:`void main(){gl_FragColor=vec4(0.);}`,side:2,vertexColors:e.vertexColors,colorWrite:!1,depthTest:!0,depthWrite:!0}):new al({colorWrite:!1,side:2});return l0.set(e,t),t}var d0=!0,f0,p0=b1();function m0(e,t,n,r){i0.breeze.value=r*Math.PI/5;let i=t.userData.capture?i0.breeze.value:t.userData.time*Math.PI/20;i0.cloudShift.value.set(.91*Math.sin(i)+.29*Math.sin(i*2),1.12*Math.cos(i)+.38*Math.sin(2*i));let a=x1?.0333:.014;if(d0||t.userData.capture||Math.abs(r-t.userData.baked)>=a){f0||=function(e){let t=[];return e.traverse(e=>{e.isMesh&&e.layers.test(C1.layers)&&t.push([e,e.material,u0(e.material)])}),t}(t),t.userData.baked=r;try{for(let[e,,t]of f0)e.material=t;e.setRenderTarget(e0),e.render(t,C1)}finally{for(let[e,t]of f0)e.material=t;e.setRenderTarget(null)}d0=!1}let o=e.domElement.width,s=e.domElement.height,c=x1?896:t.userData.capture?2560:1728,l=Math.min(1,c/Math.max(o,s)),u=Math.max(2,Math.round(o*l)),d=Math.max(2,Math.round(s*l));r0.setSize(u,d),i0.mirrorSize.value.set(u,d);let f=n.projectionMatrix.elements;i0.reflectUV.value.set(.5*f[0],.5*f[5]),n0.projectionMatrix.copy(n.projectionMatrix),n0.projectionMatrixInverse.copy(n.projectionMatrixInverse),n0.position.copy(n.position),n0.position.y*=-1,n.getWorldDirection(p0).add(n.position),p0.y*=-1,n0.up.set(0,-1,0),n0.lookAt(p0),i0.mirrorPass.value=1;try{e.setRenderTarget(r0),e.render(t,n0)}finally{i0.mirrorPass.value=0,e.setRenderTarget(null)}}var{PI:G,sin:K,cos:q,exp:h0,sqrt:g0,pow:_0,abs:v0,min:y0,max:b0}=Math,J=2*G,x0=e=>y0(1,b0(0,e)),S0=e=>x0(e)**2*(3-2*x0(e)),C0=8627;function w0(e){C0=e}function Y(){return(C0=C0*16807%0x7fffffff)/0x7fffffff}var X=(...e)=>new V(...e),T0=7.3,E0=-3.65,ev=-10.95,tv=-3.05,nv=10/T0,rv={...i0,impulses:{value:Array.from({length:3},()=>X(0,0,-20))},drip:{value:new V(0,0,-8)},tuftMask:{value:function(){let e=new Uint8Array(1048576);e.fill(127);let t=56182,r=()=>(t=t*16807%0x7fffffff)/0x7fffffff;for(let t=0;t<3;t++)for(let n=0;n<[184,1380,7410][t];n++){let n=r()*512,i=r()*512,a=[44,16,7][t]*(.6+r()*.78),o=a*(t===2?.216:.39),s=-.63+.7*Math.sin(i*.036+n*.03)+.83*r(),c=Math.cos(s),l=Math.sin(s),u=255*r();for(let r=-Math.ceil(a);r<=a;r++)for(let s=-Math.ceil(a);s<=a;s++){let d=(c*r+l*s)/a,f=(l*r-c*s)/o+.37*d*d,p=Math.min(1,(1-d*d-f*f)*2.8);if(p<=0)continue;let m=4*((Math.floor(n+r)&511)+512*(Math.floor(i+s)&511))+t;e[m]+=(u-e[m])*p*.86}}let i=new ys(e,512,512);return i.wrapS=i.wrapT=n,i.minFilter=u,i.magFilter=c,i.generateMipmaps=!0,i.needsUpdate=!0,i}()},duckHeading:{value:[new lr,new lr]},splashes:{value:Array.from({length:4},()=>new lr(0,0,10,0))},duck0:{value:new B},duck1:{value:new B},feet:{value:Array.from({length:4},()=>new lr(0,0,0,0))},clockSec:{value:0},tide:{value:0},rise:{value:0},wake:{value:new V(0,0,-20)},bill:{value:new V(0,0,-20)}},iv=[[-1.54,.75,.64],[-1.06,1.08,.61],[.11,.83,.575],[.04,.83,.53],[-.77,.93,.44],[-.62,.85,.412],[.57,1.11,.368],[1.54,1.27,.315],[1.94,1.17,.206],[1.85,.92,.213],[1.74,.89,.19]];function av(e,t){let n=x0((e+7.25)/9.6)*10,r=y0(9,Math.floor(n)),i=n-r,a=iv[b0(r-1,0)][t],o=iv[r][t],s=iv[r+1][t],c=iv[y0(10,r+2)][t],l=(s-a)*.5,u=(c-o)*.5;return o+i*(l+i*(3*(s-o)-2*l-u+i*(2*(o-s)+l+u)))}function ov(e,t,n){if(n<-.1||t>-.75)return n;let r=(n,r,i,a,o=0)=>h0(-(((e-n+o*(t-r))/i)**2+((t-r)/a)**2));return n+(.76*r(-7.25,-9.61,3.21,1.67,.55)+.364*r(-3.81,-9.51,1.59,.97,-.43)+.33*r(-8.96,-5.29,1.96,1.18,-.61)+.58*r(8.91,-7.41,1.94,1.78,.42)+.296*r(5.43,-10.19,1.82,1.14,-.81)+.17*r(3.74,-5.86,1.65,1.1,.41)+.147*r(-4.27,-2.86,2.62,1.31,-.23))*(1+.087*K(e*2.76-t*1.27)+.076*q(3.24*t+.87*e))*S0((n+.175)/.54)*S0((-t-.75)/.94)}function sv(e,t,n){let r=ov(e,t,n);if(t>1.74||t<-7.1||e<-3.36||e>4.41)return r;let i=.26-.115*(e-2.83+.52*(t+2.05))**2-.21*(t+2.56)**2+.038*q(e*2.04-t*2.72)+.033*K(3.05*t+e*.85),a=b0(0,.18-v0(i-r)),o=b0(r,i)+a*a/.72;r+=(o-r)*S0((e-.32)/.91)*S0((4.41-e)/.85)*S0((-t-.44)/.93);let s=.159-.44*(t+1.31)-.074*q(e*2.5-t),c=S0((e-2.26)/.89)*S0((4.41-e)/.69)*S0((1.07-t)/.73);r+=(y0(r,b0(-.154,s))-r)*c;let l=e-(av(t,0)+.057*K(4.01*t)),u=av(t,1)+.041*K(2.4*e+t*5.14)+.046*K(2.88*t-.87*e),d=v0(l)/u,f=av(t,2),p=-f+(f+.014)*d**1.71+.013*K(5.11*e-3.2*t),m=b0(0,.174-v0(r-p)),h=y0(r,p)-m*m/.696,g=S0((t+7.1)/.85)*S0((1.74-t)/1.27);return r+(h-r)*g}function cv(e,t){let n=sv(e,t,lv(e,t));if(t<-3.22)return n;let r=-2.21+.137*K(e*1.35+t*.51)+.065*q(2.51*e-t*3.2)+.025*K(7.2*e+8.6*t),i=S0((t-1.72-.172*K(e*1.25)-.07*q(e*3.8))/.966),a=n+(r-n)*i,o=function(e,t){let n=3.79+.28*K(t*1.34-.63),r=-2.31+.146*K(e*1.55)+.09*K(e*3.06);return S0((e-n+.66)/1.32)*S0((t-r+.61)/1.22)}(e,t);return a+(-2.06+.16*K(e*1.54+t*.74)+.105*K(3.7*t+e)+.043*q(t*8-e*3)-a)*o*(1-i)}function lv(e,t){let n=e+.14*K(t*3+e)+.06*q(e*4+t*3),r=t+.09*K(e*3-t),i=S0((r-1.21+.33*n+.44*K(1.37*n-.39)+.17*q(2.2*n)+.45)/2.14),a=((n+3.04)/1.16)**2+((r+.55)/1.26)**2,o=n+.7-.6*K(r*1.62-.3)-.16*r,s=n-1.9+.74*q(r*1.96-.6),c=.018*K(e*7.7+t*2.6)*q(t*5.8)+.009*K(e*13-t*5),l=.24+.064*K(1.57*n+1.72*r)+.077*q(3*r-n*1.54)+c-1.61*i-.75*h0(-a*a*1.45)-.62*h0(-(o*o)/.23)*(1-i)-.54*h0(-(s*s)/.21)*(1-i)+.43*h0(-((e+3.7)**2/2.55+(t+2.86)**2/1.02)),u=r-.38+.38*(n-2.2)-.15*K(n*2.1),d=-.12-.09*u-.16*u*u-.25*(n-2.36)**2*.19+.03*q(n*4.1-r),f=-.114-.031*(n-3.55)**2-.32*(r+.07+.28*(n-3.15))**2,p=.21-.35*(n+4.98)**2-.74*(r-3.11)**2,m=b0(l,d,f+c,p+c),h=b0(S0((v0(e)-4.72)/1.31),S0((-t-3.24)/1.59));if(!h)return m;let g=n+.15*K(t*1.88+e*.71),_=r+.184*K(e*1.52-t*.86),v=-1.37+.061*q(g*2.7+_*1.63)+.054*q(_*3.3-g*.74),y=(e,t,n,r,i,a,o=0)=>{let s=g-e,l=_-t,u=s+l*i;if(v0(u)>n+1.71)return;let d=l-s*i+o*u*u,f=(1-g0((u/n)**2+(d/r)**2))*y0(n,r),p=a*(.82+.18*K(g*2.19+_*3.7)+.12*q(g*3.26-_*1.58))+c+.045*K(g*2.7+_*1.31),m=S0((f+1.09)/1.33),h=-1.37+(p+1.37)*m,y=b0(0,.146-v0(v-h));v=b0(v,h)+y*y/.584*S0((h+1.29)/.56)};return y(-5.56,-2.71,2.22,1.32,.37,.48,-.087),y(-8.59,-.94,2.52,1.18,-.38,.26,-.084),y(-9.01,1.58,1.51,1.48,-.21,.34,.29),y(-7.9,2.74,1.49,.54,.16,.17,.16),y(-5.4,1.95,1.03,1.47,-.29,.23,0),y(-8.48,-5.19,2.74,1.43,.49,.36,.15),y(-6.04,-6.62,1.55,.78,-.18,.165,.19),y(-3.18,-4.17,2.74,.95,-.09,.28,.21),y(-.6,-5.93,1.68,.68,-.06,.188,-.36),y(2.88,-6.55,2.65,1.19,-.17,.31,-.175),y(4.6,-3.88,1.58,1.72,.27,.36,.13),y(5.11,-1.66,1.11,1.46,-.17,.23,.05),y(8.8,-2.42,1.36,2.28,.36,.31,.15),y(8.92,-6.64,1.88,1.63,-.45,.42,.18),y(8.71,-8.33,1.6,1.75,.29,.38,.15),y(7.57,.94,2.39,.79,-.23,.205,.17),y(6.24,-4.79,1.39,.55,-.33,.16,-.055),y(-9.41,-9.9,1.79,2.12,-.44,.42,-.1),y(-6.11,-9.62,2.95,1.75,.28,.34,-.09),y(-2.6,-9.49,2.96,1.21,.27,.28,.07),y(.21,-10.58,2.34,1.55,-.32,.41,-.055),y(4.28,-9.81,2.62,.99,.16,.257,-.077),y(6.46,-10.87,1.2,1.64,-.33,.35,.13),y(-6.97,3.15,2.71,1.07,.006,.37,.13),y(8.3,3.38,2.46,1.23,-.02,.41,-.04),m+(v-m)*h}function uv(e,t,n,r){let i=new yo;return i.setAttribute(`position`,new oo(e,3)),t&&i.setAttribute(`color`,new oo(t,3)),n&&i.setIndex(n),r&&i.setAttribute(`bend`,new oo(r,1)),i.computeVertexNormals(),i}function dv(e,t,n,r=0,i=0,a=0){let o=new gs(t,n);return o.position.set(r,i,a),e.add(o),o}function fv(e,t){let n=[],r=[];for(let i=0;i<=t;i++)for(let a=0;a<=e;a++){let o=10*(a*2/e-1),s=E0+T0*(i*2/t-1),c=i*(e+1)+a;n.push(o,cv(o,s),s),i<t&&a<e&&r.push(c,c+e+1,c+1,c+1,c+e+1,c+e+2)}let i=uv(n,null,r);return i.userData.divisions={nx:e,nz:t},i}var pv=null;function Z(e,t){if(!pv)return cv(e,t);let{nx:n,nz:r}=pv.userData.divisions,i=x0((e+10)/20)*n,a=x0((t-ev)/(2*T0))*r,o=y0(n-1,Math.floor(i)),s=y0(r-1,Math.floor(a)),c=i-o,l=a-s,u=pv.attributes.position.array,d=3*(s*(n+1)+o)+1,f=d+3*(n+1);return c+l<=1?u[d]*(1-c-l)+u[d+3]*c+u[f]*l:u[f+3]*(c+l-1)+u[d+3]*(1-l)+u[f]*(1-c)}var mv=`
     uniform vec3 impulses[3];
-    // All leaves, the four cut edges and the water surface share the same
-    // vertical displacement. The leading crest travels before the trailing one.
-    float impact(float age){
-      return .92*age+.116*sqrt(max(.0,age));
+    vec3 carrier(vec2 p,vec2 k,float phase,float height){
+      float u=dot(p,k)+phase;
+      return height*vec3(sin(u),k*cos(u));
     }
-    float wave(vec2 p) {
-      float t=clockSec*.62831853;
-      float shelter=.58+.18*sin(p.x+.54*p.y+.16*sin(t))+.14*cos(1.61*p.y-.28*p.x);
-      float lift=.0;
+    vec4 windWaves(vec2 p,float t){
+      float windFront=sin(dot(p,vec2(.673,-.847))-.69*sin(t))+
+                .64*cos(dot(p,vec2(1.075,.377))-t+.31*sin(1.76*p.y-t));
+      float windAmount=smoothstep(-.95,1.24,windFront);
+      // A long swell and a crossing train of shorter wind waves. Almost
+      // flat pools remain between the rippled patches.
+      vec3 slow=carrier(p,vec2(1.78,3.133),.68-2.*t,.0051)
+               +carrier(p,vec2(4.56,.752),2.96-2.*t,.00337)
+               +carrier(p,vec2(.43,6.83),1.18-3.*t,.00198);
+      vec3 fine=carrier(p,vec2(6.223,8.04),2.67-4.*t,.00138)
+               +carrier(p,vec2(-2.9,12.34),3.06-4.*t,.00117)
+               +carrier(p,vec2(11.43,10.06),.24-5.*t,.00081)
+               +carrier(p,vec2(4.61,20.52),4.62-6.*t,.00067);
+      // The shortest components stay below the mesh's displacement threshold
+      // but catch little strokes of light as a group crosses an opening.
+      fine+=carrier(p,vec2(11.43,27.41),1.91-7.*t,.00032)
+           +carrier(p,vec2(-2.14,32.82),3.41-7.*t,.00019);
+      vec3 wave=slow*(.54+.47*windAmount)+fine*(.23+.77*windAmount);
+      return vec4(wave,windAmount);
+    }
+    // Radial displacements and slopes are evaluated together, with a flat
+    // centre and a faster leading wave. Width grows with distance.
+    vec2 disturbance(float d,float age,float speed,float size){
+      float travel=age*speed;
+      float radius=travel+.042*sqrt(max(.0,travel));
+      float width=size*.87+.035*radius;
+      float front=(d-radius)/width;
+      float tail=(d-radius*.82+size*1.47)/(width*1.21);
+      float ahead=exp(-front*front);
+      float behind=exp(-tail*tail);
+      float fade=smoothstep(.0,.122,age)*(1.-smoothstep(.08,2.67,age))
+        *smoothstep(.0,size*1.66,d);
+      float lift=(ahead-.477*behind)*.0086;
+      float grad=(-front*ahead+.394*tail*behind)*.0172/width;
+      return vec2(lift,grad)*fade;
+    }
+    float wave(vec2 p){
+      vec2 xz=p*vec2(1.,1.369863);
+      float y=windWaves(xz,clockSec*.62831853).x;
       for(int i=0;i<3;i++){
         vec3 tap=impulses[i];
         float age=clockSec-tap.z;
-        if(age>.0&&age<2.65){
-          float gap=length(p*vec2(1.,1.369863)-tap.xy)-impact(age);
-          lift+=.024*sin(30.*gap)*exp(-38.*gap*gap)*smoothstep(.0,.061,age)*(1.-smoothstep(.09,2.64,age));
-        }
+        if(age>.0&&age<2.67)y+=disturbance(length(xz-tap.xy),age,.96,.063).x;
       }
-      return lift+shelter*(.008*sin(3.9*p.x+5.8*p.y-2.*t)+.005*sin(9.3*p.y-2.4*p.x+2.*t)+.002*cos(13.*p.y+p.x*7.-t*3.));
+      return y;
     }
 `;function hv(e,t,n){let r=`
     uniform float clockSec,tide;
@@ -4442,6 +4461,7 @@ float diffuseShadow(vec3 world){
     uniform vec4 feet[4];
     uniform vec4 splashes[4];
     uniform vec2 mirrorSize,reflectUV;
+    uniform vec3 sunDisc;
     uniform sampler2D mirrorMap;
     varying vec4 clipPos;
     varying vec3 vWorld;
@@ -4460,165 +4480,134 @@ float diffuseShadow(vec3 world){
       float time=clockSec*.62831853;
       float depth=p.y-h;
       if(depth<-.008)discard;
-      vec2 q=p.xz;
       vec2 world=vWorld.xz;
-      vec4 crease=ripples(world,time);
-      float gust=crease.w;
-      float l=crease.z*2.;
-      float w=sin(q.x*1.46+q.y*3.1+time)+cos(q.x*2.54-q.y*2.2+time);
-      float paint=.5+.5*cos(4.6*q.y+sin(q.x*1.68-2.*time)+w);
-      float openWater=smoothstep(.03,.36,depth);
-      float rimEdge=min(10.-abs(p.x),7.30-abs(p.z+3.65));
-      float edge=(1.-smoothstep(0.,.014,rimEdge))*smoothstep(.13,.94,paint);
-      float shore=(1.-smoothstep(.0,.038,abs(depth-.008)))*(.11+.59*paint)*smoothstep(-.66,.13,w);
       vec3 viewDir=normalize(vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]));
-      float lee=.49+.26*cos(world.y*1.31-.46*world.x-.17*sin(time))+.22*sin(.78*world.x+.61*world.y);
-      float running=mix(.18,1.,(.37*gust+.63*lee)*openWater);
-      vec3 n=normalize(vec3(-crease.x*.086*running,1.,-crease.y*.104*running));
-      float grazing=1.-clamp(abs(dot(viewDir,n)),0.,1.);
-      float fresnel=grazing*grazing*(.58+.42*grazing);
-      float dl=diffuseShadow(vWorld);
+      vec2 across=normalize(vec2(viewDir.z,-viewDir.x)+vec2(.00001));
+      vec2 along=vec2(-across.y,across.x);
+      float openWater=smoothstep(.015,.357,depth);
       float nearShelter=coverAt(vWorld).g;
-      // Sunlit, sandy shallows; jade channel; cobalt water above the cut.
-      vec3 bed=mix(vec3(.19,.695,.38),vec3(.003,.388,.37),smoothstep(.05,.50,depth));
-      vec3 color=mix(bed,vec3(.002,.303,.447),smoothstep(.35,1.92,depth));
-      color+=vec3(.012,.042,.044)*(w*.29+l*.133+.21*paint);
-      color+=irradianceAt(vWorld+vec3(0.,.12,0.)).rgb*vec3(.038,.134,.079);
-      color*=mix(vec3(.196,.531,.731),vec3(1.),dl)*mix(1.,.63,nearShelter);
-      // The cloud deck occupies a finite plane. Small normal changes move the
-      // reflected patch independently of the silhouette of a nearby bird.
-      vec3 skyRay=reflect(-viewDir,n);
-      vec2 vp=world+skyRay.xz*(4.6/max(.24,skyRay.y));
-      vec2 cirrus=fract((vp+cloudShift+vec2(36.,37.))*.0141);
-      vec3 vapor=texture2D(openings,cirrus).rgb;
-      float cloud=smoothstep(.15,.94,.48*vapor.r+.49*vapor.b);
-      vec3 sky=mix(vec3(.173,.531,.835),vec3(.625,.907,.902),cloud);
-      float golden=pow(max(.0,dot(skyRay,solar)),14.);
-      sky+=vec3(.33,.169,.043)*golden;
-      color=mix(color,sky,openWater*(.063+.334*fresnel)*(.69+.31*dl));
-      // A footfall sends out a small independent ripple and leaves a soft mark
-      // while the bird is standing. The bill rings are larger and slower.
-      float footsteps=0.,contact=0.;
-      for(int i=0;i<4;i++){
-        vec4 foot=feet[i];
-        float dist=length(world-foot.xy);
-        float age=foot.z;
-        float fresnel=(1.-smoothstep(.011,.052,abs(dist-.061)))*(1.-smoothstep(.046,.12,foot.w));
-        float tracery=1.-smoothstep(.001,.017,abs(dist-.053-.32*age));
-        footsteps+=.31*tracery*(1.-smoothstep(.07,1.02,age))*smoothstep(.0,.06,age)+.143*fresnel;
-        contact+=.38*exp(-149.*dist*dist);
-      }
-      float splash=0.;
-      vec2 gradient=vec2(0.);
-      for(int i=0;i<4;i++){
-        vec4 event=splashes[i];
-        if(event.z<1.94){
-          vec2 delta=world-event.xy;
-          float dist=length(delta);
-          float t=event.z;
-          float front=dist-(.072+.70*t-.096*t*t);
-          float tail=front+.153;
-          float fade=event.w*(1.-smoothstep(.05,1.92,t));
-          float width=.011+.012*t;
-          float ring=1.-smoothstep(.001,width,abs(front+.007*sin(17.*delta.y+13.18*delta.x)));
-          float inner=1.-smoothstep(.001,width,abs(tail+.01*cos(19.*delta.x-8.71*delta.y)));
-          splash+=fade*(.94*ring+.46*inner)*(.63+.37*cos(23.*delta.x+9.*delta.y));
-          splash+=.62*fade*(1.-smoothstep(.004,.019,abs(tail+.11)))*smoothstep(.2,.55,t);
-          gradient+=delta/max(dist,.01)*fade*(sin(front*27.)*exp(-32.*front*front)
-            +.62*sin(tail*32.)*exp(-62.*tail*tail));
-        }
-      }
-      vec3 picked=vec3(.0);
+      float exposure=(1.-.58*nearShelter)*(.21+.79*openWater);
+      float direct=diffuseShadow(vWorld);
+      vec4 swell=windWaves(world,time);
+      float breezeStrength=swell.w*exposure;
+      vec2 interaction=vec2(0.);
+      float crest=.0,trough=.0,contact=.0;
+      // The short, unequal wakes of a walking bird are distinct from an
+      // expanding droplet, a landing fish and a fingertip pushing water.
       for(int i=0;i<3;i++){
         vec3 tap=impulses[i];
-        float t=clockSec-tap.z;
-        if(t>.0&&t<2.65){
-          vec2 deltaPick=world-tap.xy;
-          float r=impact(t);
-          vec3 wave=wavelet(deltaPick,r,.034,t,time)
-            +.69*wavelet(deltaPick,r-.156,.024,t-.117,time)
-            +.46*wavelet(deltaPick,r-.279,.022,t-.189,time);
-          gradient+=deltaPick/max(.001,length(deltaPick))*wave.z*1.71;
-          picked+=wave;
-        }
+        ripple(interaction,crest,trough,world-tap.xy,clockSec-tap.z,.96,.063,1.,along,time);
       }
-      float touch=picked.r;
-      vec2 deltaBill=world-bill.xy;
-      vec3 drink=wavelet(deltaBill,.458*bill.z,.026,bill.z,time)
-        +.71*wavelet(deltaBill,.425*bill.z-.122,.021,bill.z-.135,time);
-      vec3 drops=wavelet(world-drip.xy,.316*drip.z,.016,drip.z,time);
-      drink+=drops*.79*(1.-smoothstep(.22,.95,drip.z));
-      float ring=drink.r;
-      gradient+=deltaBill/max(.001,length(deltaBill))*drink.z;
-      float trough=picked.y+drink.y;
-      float smallRipple=0.;
+      for(int i=0;i<4;i++){
+        vec4 event=splashes[i];
+        ripple(interaction,crest,trough,world-event.xy,event.z,.689,.049,event.w,along,time);
+        vec4 foot=feet[i];
+        vec2 d=world-foot.xy;
+        float len=length(d);
+        float pierce=1.-smoothstep(.032,.128,foot.w);
+        contact+=.38*exp(-154.*len*len);
+        crest+=.059*pierce*(1.-smoothstep(.007,.026,abs(len-.059)));
+        ripple(interaction,crest,trough,d,foot.z,.327,.038,.288,along,time);
+      }
+      ripple(interaction,crest,trough,world-bill.xy,bill.z,.444,.047,.82,along,time);
+      ripple(interaction,crest,trough,world-drip.xy,drip.z,.332,.04,.39,along,time);
       for(int j=0;j<2;j++){
         vec2 d=world-(j==0?duck0:duck1);
-        vec4 h=duckHeading[j];
-        vec2 bird=vec2(dot(d,h.xy),dot(d,vec2(-h.y,h.x)));
-        float du=length(bird*vec2(.91,1.47));
-        float tail=max(0.,-bird.x);
-        float arc=abs(bird.y)-.162-.42*tail;
-        float trail=(1.-smoothstep(.003,.028,abs(arc+.048*sin(12.*tail-3.*time))))
-          *smoothstep(.02,.26,tail)*(1.-smoothstep(.28,.93,tail))*h.z;
-        float lap=1.-smoothstep(.004,.028,abs(du-.343-.018*sin(time*4.+p.x*7.)));
-        float tap=length(bird-vec2(.457,.0));
-        smallRipple+=lap*(.32+.47*paint)+trail*.778+
-           h.w*(1.-smoothstep(.002,.019,abs(tap-.17*h.w)));
-        contact+=.47*exp(-du*du*7.3);
+        vec4 head=duckHeading[j];
+        vec2 side=vec2(-head.y,head.x);
+        vec2 v=vec2(dot(d,head.xy),dot(d,side));
+        float du=length(v*vec2(.91,1.47));
+        float tail=max(.0,-v.x);
+        float tip=abs(v.y)-.17-.33*tail+.021*sin(9.*tail-time*3.);
+        float envelope=smoothstep(.036,.283,tail)*(1.-smoothstep(.27,1.19,tail))*head.z;
+        float wake=smoothstep(.0,.58,head.z)*exp(-tip*tip*99.)*envelope;
+        float lap=exp(-447.*(du-.354)*(du-.354));
+        interaction+=.058*side*sign(v.y)*wake*sin(33.*tip);
+        interaction+=.023*d/max(.01,du)*lap;
+        crest+=.17*lap+.291*wake;
+        contact+=.61*exp(-du*du*8.4);
+        if(head.w>.0)ripple(interaction,crest,trough,v-vec2(.457,.0),head.w,.24,.028,.19,along,time);
       }
+      float shelter=smoothstep(.0,.066,depth);
+      crest*=shelter;trough*=shelter;interaction*=shelter;
+      vec2 gradient=swell.yz*exposure+interaction*.63;
+      vec3 n=normalize(vec3(-gradient.x,1.,-gradient.y));
+      float grazing=1.-clamp(abs(dot(viewDir,n)),0.,1.);
+      float fresnel=.025+.975*pow(grazing,3.4);
+      vec3 ray=reflect(-viewDir,n);
+
+      // Longer, calmer colour masses read across the whole slice. The
+      // physical lake floor and swimmers stay visible in both deep windows.
+      vec3 bed=mix(vec3(.205,.682,.376),vec3(.015,.405,.348),smoothstep(.05,.62,depth));
+      vec3 color=mix(bed,vec3(.006,.289,.354),smoothstep(.43,2.06,depth));
+      color+=irradianceAt(vWorld+vec3(.0,.12,.0)).rgb*vec3(.044,.121,.068);
+      color*=mix(vec3(.317,.568,.713),vec3(1.06,1.02,.962),direct)*mix(1.,.72,nearShelter);
+      color+=vec3(.032,.087,.066)*swell.x*12.;
+      // Project the soft part of the sky into the lake. Its reflection is
+      // broader than the sharper local silhouettes and obeys the same normal.
+      vec2 skyUV=(world+ray.xz*(6.2/max(.322,ray.y))+.61*cloudShift)*.0138+.517;
+      vec3 vault=texture2D(openings,skyUV).rgb;
+      float haze=smoothstep(.165,.94,.59*vault.r+.39*vault.b);
+      vec3 sky=mix(vec3(.23,.533,.675),vec3(.859,.86,.631),haze);
+      color=mix(color,sky,openWater*(.068+.413*fresnel)*(.47+.53*direct));
       color*=1.-min(.58,contact);
 
-      // Disturb the reflected geometry in *world* lengths. A second, offset
-      // sample breaks a bright silhouette into short brush strokes on a crest.
+      // Reflected silhouettes share a displaced ray, without a competing,
+      // oppositely displaced duplicate. Confine the blur to wave crests.
       vec2 uv=clipPos.xy/clipPos.w*vec2(-.5,.5)+.5;
-      vec2 across=normalize(1.e-4+vec2(viewDir.z,-viewDir.x));
-      vec2 along=vec2(-across.y,across.x);
-      float kick=ring+footsteps+touch+.61*smallRipple;
-      vec2 slope=crease.xy*(.012+.052*running)*(.51+.51*gust);
-      slope+=gradient*.082+vec2(.023,-.042)*kick;
-      vec2 warping=vec2(dot(slope,across),dot(slope,along));
-      uv+=warping*reflectUV;
+      vec2 shift=vec2(dot(gradient,across),dot(gradient,along));
+      vec2 distortion=reflectUV*shift*vec2(.72,.94)*(.812+.37*grazing);
+      uv+=distortion;
       vec2 low=.51/mirrorSize;
-      float maskBounds=smoothstep(.0,.018,min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y)));
+      float inside=smoothstep(.0,.012,min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y)));
       vec4 ref=texture2D(mirrorMap,clamp(uv,low,1.-low));
-      vec4 scatter=texture2D(mirrorMap,clamp(uv-1.76*warping*reflectUV,low,1.-low));
-      ref=mix(ref,scatter,.124*running+.278*smoothstep(.39,.9,crease.z));
-      float mask=ref.a*smoothstep(.0,.095,depth)*maskBounds;
-      vec3 echo=ref.rgb/max(.23,ref.a);
-      echo=echo*vec3(.59,.774,.866)+vec3(.004,.039,.055);
-      float calm=clamp(.545+.316*fresnel+.13*(1.-running)-.097*paint,.24,.87);
-      color=mix(color,echo,mask*calm*(1.-.38*min(1.,kick+trough)));
-      color*=1.-.199*min(1.,trough);
+      vec4 blur=texture2D(mirrorMap,clamp(uv+distortion*.41,low,1.-low));
+      ref=mix(ref,blur,.18+.13*breezeStrength);
+      float mask=ref.a*smoothstep(.0,.104,depth)*inside;
+      vec3 echo=ref.rgb/max(.19,ref.a);
+      echo=echo*vec3(.706,.819,.78)+vec3(.012,.043,.052);
+      float calm=clamp(.679+.225*fresnel-.093*breezeStrength,.28,.901);
+      color=mix(color,echo,mask*calm*(1.-.21*min(1.,crest+trough)));
 
-      // Short dashes catch the low sun. Foreshortened shapes fade at the
-      // resolution limit, avoiding single-frame sparkles across the horizon.
-      float aa=min(.37,.42*fwidth(crease.z));
-      float lines=smoothstep(.68-aa*.52,.879+aa,crease.z)*smoothstep(.36,.95,abs(sin(q.x*1.2-4.*q.y)));
-      float glimmer=lines*(.34+.46*paint)*openWater*(.246+.754*dl);
-      float reflectance=max(.0,dot(skyRay,solar));
-      float flicker=sin(dot(world,vec2(11.1,8.04))+1.91*sin(world.y*2.43-world.x*.84+time));
-      float scatterLight=.5+.5*sin(dot(world,vec2(-3.32,4.7))+time+.77*sin(world.x*1.92-2.*time));
-      float dash=sin(47.83*world.y-5.14*world.x+1.74*sin(world.x*3.09+1.2*world.y+time)+3.*time);
-      float strip=smoothstep(.805,.992,dash)*smoothstep(.62,.959,flicker)*smoothstep(.33,.72,scatterLight);
-      glimmer+=strip*(.17+.46*gust)*dl*openWater;
-      float sideGlow=dot(world-vec2(-.62,.73),across);
-      float lane=exp(-sideGlow*sideGlow*.114)*dl*openWater;
-      float sunWater=lane*(.39+.61*pow(max(0.,dot(viewDir.xz,-solar.xz)),2.));
-      float crest=dot(world,vec2(1.65,27.4))+1.37*sin(1.43*q.x-4.78*q.y+time)
-        +.47*sin(q.y*9.1+q.x*3.56-2.*time)+time*2.;
-      float broken=sin(crest)+.51*cos(17.*q.x-2.*q.y-time*2.+3.*cos(7.*q.y+time))
-        +.49*cos(10.*q.x+1.67*q.y+time+3.*sin(4.*q.y+.83*q.x));
-      float glint=smoothstep(1.325,1.791+aa,broken)*(.57+.43*paint)*sunWater;
-      glint*=.43+.57*scatterLight;
-      glint+=pow(reflectance,174.)*dl*openWater;
-      color+=vec3(.181,.128,.038)*sunWater*(.13+.67*paint)*(.24+fresnel);
-      color+=vec3(.172,.142,.06)*pow(reflectance,26.)*openWater*dl;
-      float foam=clamp(glimmer*(.31+.59*running)+shore*.577+edge*.34+touch*.95+ring*.92+
-        footsteps*.72+.41*smallRipple+splash+1.26*glint,0.,1.);
-      color=mix(color,mix(vec3(.698,1.,.962),vec3(1.,.935,.584),min(1.,dl*(.36*paint+2.*glint))),foam);
-      float opacity=.236+.304*smoothstep(.0,1.15,depth)+.216*fresnel;
-      float coat=opacity+foam*.71+mask*.252+.31*contact+.116*trough;
+      // A broken path of reflected light, projected from the fixed sun.
+      // Clip individual strokes by the local crest, never a screen-space grid.
+      vec3 disc=sunDisc;
+      vec2 offset=world-disc.xz;
+      float width=1.06+.216*length(offset);
+      float crossTrack=dot(offset,across)/width;
+      float path=exp(-crossTrack*crossTrack)*smoothstep(.0,5.41,dot(offset,along));
+      float align=max(.0,dot(ray,solar));
+      float sheen=dot(gradient,normalize(solar.xz))+.008*swell.x;
+      float filterW=min(.037,.43*fwidth(sheen));
+      // Short silver edges only on the windward slopes of wave groups.
+      // A narrow line splits into small pools, fading to the mean at distance.
+      float crestBand=swell.x*152.+dot(gradient,vec2(11.7,-6.4));
+      float flank=smoothstep(.45,.97,crestBand);
+      float silver=smoothstep(.019+.277*filterW,.054+filterW,sheen);
+      float paint=silver*(.26+.74*flank);
+      float threads=1.-smoothstep(.0,.106+filterW*5.,abs(sheen*20.-.414));
+      float sparkle=flank*threads*breezeStrength*(1.-smoothstep(.011,.044,filterW));
+      float shine=path*(.29+.71*pow(align,4.));
+      float glints=direct*openWater*(paint*(.153+.63*shine+.128*breezeStrength)+sparkle*.38);
+      glints*=1.-.58*mask;
+      vec3 gold=vec3(1.,.849,.472);
+      color+=gold*(.234*shine+.113*pow(align,30.))*direct*openWater*(.56+fresnel);
+      color*=1.-.117*min(1.,trough);
+      float rimEdge=min(10.-abs(p.x),7.30-abs(p.z+3.65));
+      float edge=.16*(1.-smoothstep(.0,.014,rimEdge));
+      float bank=(1.-smoothstep(.0,.027,abs(depth-.004)))*(.072+.17*direct);
+      float foam=min(.772,glints+crest*.36+bank+edge);
+      color=mix(color,mix(vec3(.653,.92,.862),vec3(1.,.928,.666),direct*(.3+.62*shine)),foam);
+      float opacity=.262+.251*smoothstep(.0,1.21,depth)+.226*fresnel;
+      float coat=opacity+foam*.56+mask*.216+.31*contact+.098*trough;
+      // Rays leaving the rear cut have no lake bed behind them. Fill only
+      // that wedge with subsurface colour, so the sky never bleeds through.
+      vec2 wall=mix(vec2(-10.,-15.),vec2(10.,5.),step(vec2(0.),-viewDir.xz));
+      vec2 travel=abs((wall-world)/max(abs(viewDir.xz),vec2(.0001)));
+      float limit=min(travel.x,travel.y)*max(.001,viewDir.y);
+      float rear=(1.-smoothstep(.0,max(.09,depth),limit))*smoothstep(.25,1.37,depth);
+      coat=mix(coat,max(.91,coat),rear);
+      color=mix(color,vec3(.016,.282,.399),rear*(.19+.29*(1.-direct)));
       gl_FragColor=vec4(daylight(color,vWorld),clamp(coat,.0,1.));
       #include <colorspace_fragment>
     }`}),a=[],o=t.index.array,s=t.attributes.position;for(let e=0;e<o.length;e+=3){let t=o[e],n=o[e+1],r=o[e+2];Math.min(s.getY(t),s.getY(n),s.getY(r))<.037&&a.push(t,n,r)}let c=new yo;c.setAttribute(`position`,s),c.setIndex(a);let l=dv(e,c,i);l.name=`湖面 · 粼光`,i.forceSinglePass=!0,l.renderOrder=4;let u=[],d=[];n.forEach(([e,t,r],i)=>{u.push(e,t-.002,r,e,2,r);let a=i*2,o=(a+2)%(2*n.length);d.push(a,a+1,o,o,a+1,o+1)});let f=dv(e,uv(u,null,d),new rl({uniforms:rv,transparent:!0,depthWrite:!1,side:2,vertexShader:r+`
@@ -4968,10 +4957,10 @@ void main() {`).replace(`tint=color;`,`p.y+=wave(position.xz)*smoothstep(-.119,.
         c*=1.-vec3(.127,.096,.057)*min(edges.x+.66*edges.y,1.55)*strength;
         float seconds=clockSec-wake.z;
         if(seconds>.0&&seconds<2.65){
-          float distanceToRing=length(lakeDelta)-1.04*seconds;
-          float cloud=exp(-18.*distanceToRing*distanceToRing)*(1.-smoothstep(.08,2.65,seconds));
+          float distanceToRing=length(lakeDelta)-.96*seconds-.042*sqrt(.96*seconds);
+          float cloud=exp(-43.*distanceToRing*distanceToRing)*(1.-smoothstep(.08,2.65,seconds));
           float highlight=smoothstep(.33,.91,c.g)*smoothstep(-.08,.12,c.b-c.r);
-          c+=vec3(.117,.104,.061)*cloud*highlight;
+          c+=vec3(.049,.037,.012)*cloud*highlight*step(z,.999);
         }
         vec3 layers=texture2D(veil,st).rga*.4;
         layers+=texture2D(veil,st+pixel*vec2(1.2,.7)).rga*.15;
@@ -5058,13 +5047,12 @@ void main() {`).replace(`tint=color;`,`p.y+=wave(position.xz)*smoothstep(-.119,.
       p.xy=mat2(cos(sway),sin(sway),-sin(sway),cos(sway))*p.xy;
       tint=color;`)}o2(i,X(),[.126,.134,.099,.072,.086,.049],[2.271,2.298,2.343,2.367,2.399,2.423],[1654085,3825762,4484720,5537652,2380121,6979435],12),a.oval([0,2.464,0],[.079,.09,.079],0xce8c38,2),o2(a,X(),[.046,.024,.003],[2.518,2.56,2.665],[7622450,0xebc36a,0xffdb84],8),n.finish(t,{name:`湖心小亭 · 石矶与踏步`,flat:.66}),r.finish(t,{name:`湖心小亭 · 赭柱与梁架`,lightness:1.22,flat:.31}),i.finish(t,{name:`湖心小亭 · 攒尖青瓦`,flat:.46,lightness:1.14}),a.finish(t,{name:`湖心小亭 · 彩枋与宝顶`,lightness:1.24,flat:.39})}(p3),w0(21245491);var w3=function(e){let t=m4(e,.68,1.275,-.19,1.1,!0),n=m4(e,3.02,.49,-2.7,1.04,!1);return e=>{t(e),n(e)}}(f3);(function(e,t){let n=dv(e,new xc(2,2),new rl({depthWrite:!1,depthTest:!1,uniforms:rv,vertexShader:`
       varying vec2 screen,sunPlane;
-      uniform vec3 solar;
+      uniform vec3 sunDisc;
       void main(){
         screen=uv;
         // Fix the solar disc on the ray through the west bank, using the
         // same world direction as the shadow map. Its halo moves with it.
-        vec3 centre=vec3(-5.86,.0,-5.04)+solar*(4.21/solar.y);
-        vec4 projected=projectionMatrix*viewMatrix*vec4(centre,1.);
+        vec4 projected=projectionMatrix*viewMatrix*vec4(sunDisc,1.);
         vec2 scale=vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
         sunPlane=(position.xy-projected.xy/projected.w)/scale;
         gl_Position=vec4(position.xy,1.,1.);
@@ -5154,7 +5142,7 @@ void main() {`).replace(`tint=color;`,`p.y+=wave(position.xz)*smoothstep(-.119,.
     vec3 c=value*tint*brightness;
     c+=tint*vec3(.049,.12,.042)*s*(1.-hi);
   `),n.finish(e,{name:`苔草 · 抽穗`,flat:.22,lightness:1.18,cast:!1}),r.finish(e,{name:`草甸 · 三出叶与小花`,lightness:1.31,cast:!1}),i.finish(e,{name:`树荫 · 羽状蕨叶与卷芽`,lightness:1.13});let s=a.finish(e,{name:`静湾 · 浮叶`,lightness:.88}).material;s.vertexShader=s.vertexShader.replace(`void main() {`,mv+`
-void main() {`).replace(`tint=color;`,`p.y+=wave(position.xz);tint=color;`)}(p3),function(e){w0(678231),py(e),w0(914987),my(e)}(p3),function(e){w0(81991);let t=[],n=[];for(let e=0;e<642;e++){let e=Y()*19.78-9.89,r=Y()*14.34-10.82;if(Z(e,r)>-.202)continue;let i=Y()**2;t.push(e,0,r*nv),n.push(Y()*J,2+Math.floor(Y()*3),.072+i*.171,Y())}let r=new yo;r.setAttribute(`position`,new oo(t,3)),r.setAttribute(`params`,new oo(n,4));let i={value:720},a=new ic(r,new rl({uniforms:{...rv,pixelHeight:i},transparent:!0,depthTest:!0,depthWrite:!1,blending:2,vertexShader:`
+void main() {`).replace(`tint=color;`,`p.y+=wave(position.xz);tint=color;`)}(p3),function(e){w0(678231),py(e),w0(914987),my(e)}(p3),function(e){w0(81991);let t=[],n=[];for(let e=0;e<361;e++){let e=Y()*19.78-9.89,r=Y()*14.34-10.82;if(Z(e,r)>-.202)continue;let i=Y()**2;t.push(e,0,r*nv),n.push(Y()*J,1+Math.floor(Y()*3),.066+i*.107,Y())}let r=new yo;r.setAttribute(`position`,new oo(t,3)),r.setAttribute(`params`,new oo(n,4));let i={value:720},a=new ic(r,new rl({uniforms:{...rv,pixelHeight:i},transparent:!0,depthTest:!0,depthWrite:!1,blending:2,vertexShader:`
       attribute vec4 params;
       uniform float clockSec,pixelHeight;
       uniform vec3 solar;
@@ -5175,7 +5163,7 @@ void main() {`).replace(`tint=color;`,`p.y+=wave(position.xz);tint=color;`)}(p3)
         float light=clearSun(p);
         vec3 eye=vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]);
         float aligned=max(.0,dot(eye,reflect(-solar,vec3(.0,1.,.0))));
-        gain=glint*light*(.298+.728*aligned)*smoothstep(.018,.29,eye.y);
+        gain=glint*light*(.23+.465*aligned)*smoothstep(.018,.29,eye.y);
         wide=params.w;
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         gl_PointSize=clamp(.5*pixelHeight*projectionMatrix[1][1]*params.z*(.42+.91*glint),1.45,48.);
@@ -5187,7 +5175,7 @@ void main() {`).replace(`tint=color;`,`p.y+=wave(position.xz);tint=color;`)}(p3)
         vec2 q=abs(gl_PointCoord-.5)*2.;
         float aura=exp(-5.82*dot(q,q));
         vec2 side=q*vec2(.93,1.41-.55*wide);
-        float star=1.-smoothstep(.52,1.02,sqrt(side.x)+sqrt(side.y));
+        float star=1.-smoothstep(.42,1.02,sqrt(side.x*.84)+sqrt(side.y*1.49));
         float spark=1.-smoothstep(.031,.13,length(q*vec2(.64,1.8)));
         gl_FragColor=vec4(1.,.94,.68,texture(sunDepth,shadowTest)*min(1.,gain*(.241*aura+star+.42*spark)));
       }`}));a.name=`浅湾 · 碎金`,a.onBeforeRender=e=>{i.value=e.domElement.height},a.renderOrder=7,e.add(a),ry(e,i)}(f3),rv.coverField.value=function(e){let t=y1(e),n=new Float32Array(m1*m1),r=new Float32Array(m1*m1);e.updateMatrixWorld(!0),e.traverse(e=>{if(!e.isMesh||!e.geometry.attributes.bend)return;let i=e.geometry.attributes.position.array,a=e.matrixWorld.elements,o=e.name.includes(`柳`),s=/石|蚌|倒木|枯枝/.test(e.name),c=e.name.startsWith(`苔草`),l=s?.27:o?.17:c?.063:.096;for(let e=0;e<i.length;e+=3){let s=i[e],c=i[e+1],u=i[e+2],d=a[0]*s+a[4]*c+a[8]*u+a[12],f=a[1]*s+a[5]*c+a[9]*u+a[13],p=a[2]*s+a[6]*c+a[10]*u+a[14],m=Math.floor((d+10)*m1*.05),h=Math.floor((p+15)*m1*.05);if(m<0||m>=m1||h<0||h>=m1)continue;let g=h*m1+m,_=f-t[g];_>.56?r[g]+=o?.062:.019:_>-.04&&(n[g]+=l*(1.1-_))}});for(let e=0;e<n.length;e++)n[e]=Math.min(1.6,n[e]),r[e]=Math.min(.78,r[e]);let i=v1(n,1),a=v1(n,4),o=v1(r,9),s=v1(t,4),l=new Uint8Array(m1*m1*4);for(let e=0;e<t.length;e++){let n=4*e,r=i[e]*.82+a[e]*.47,c=Math.max(0,s[e]-t[e]);l[n]=Math.round(255*(1-Math.exp(-r*1.76-c*4.2))),l[n+1]=Math.round(255*(1-Math.exp(-o[e]*4.8))),l[n+2]=Math.round(255*Math.min(1,Math.max(0,(t[e]+2.7)/4.23))),l[n+3]=Math.round(255*Math.min(1,Math.max(0,(s[e]+2.7)/4.23)))}let u=new ys(l,m1,m1,E);return u.name=`冠下漫射 · 林窗与近地遮蔽`,u.minFilter=u.magFilter=c,u.needsUpdate=!0,u}(p3),rv.volumeLight.value=function(e,t){let n=new Float32Array(wv),r=new Float32Array(wv*3),i=new Float32Array(wv),a=new Float32Array(wv),o=new Float32Array(wv);e.updateMatrixWorld(!0),e.traverse(e=>{if(!e.isMesh||!e.geometry.attributes.bend)return;let t=e.name,i=/垂枝|狭叶|复叶|扁叶|卵叶/.test(t)?.0027:/苔草|苇|草甸|春野/.test(t)?.009:/瓦|梁|石|干/.test(t)?.112:.024,a=e.geometry.attributes.position.array,o=e.geometry.attributes.color.array,s=e.matrixWorld.elements;for(let e=0;e<a.length;e+=3){let t=a[e],c=a[e+1],l=a[e+2],u=Math.floor((s[0]*t+s[4]*c+s[8]*l+s[12]-Tv)/Sv),d=Math.floor((s[1]*t+s[5]*c+s[9]*l+s[13]-Ev)/Sv),f=Math.floor((s[2]*t+s[6]*c+s[10]*l+s[14]-ey)/Sv);if(u<0||u>=bv||d<0||d>=xv||f<0||f>=bv)continue;let p=u+bv*d+Cv*f;n[p]+=i;for(let t=0;t<3;t++)r[p*3+t]+=o[e+t]*i}});let s=new Float32Array(wv);for(let e=0;e<bv;e++)for(let t=0;t<bv;t++){let a=Tv+(t+.5)*Sv,o=ey+(e+.5)*Sv;if(Math.abs(a)>10||Math.abs(o+5)>10)continue;let c=Z(a,o/nv);for(let a=0;a<xv;a++){let o=Ev+(a+.5)*Sv,l=t+bv*a+Cv*e,u=l*3,d=Math.min(1,Math.max(0,(c+.1-o)/Sv)),f=o>-.19&&o<=0&&c<0?.19:0,p=c>.125,m=n[l]+d+f+.001;r[u]=(r[u]+d*(p?.179:.56)+f*.026)/m,r[u+1]=(r[u+1]+d*(p?.412:.347)+f*.58)/m,r[u+2]=(r[u+2]+d*(p?.049:.158)+f*.62)/m,i[l]=Math.max(d,1-Math.exp(-n[l]),f*.65),s[l]=Math.min(1,i[l]+(o<0?.057:0))}}let l=t.x/t.y,u=t.z/t.y,d=Math.floor(l),f=Math.floor(u),p=l-d,m=u-f,h=new Float32Array(wv),g=new Float32Array(wv),_=new Float32Array(wv*3);for(let e=39;e>=0;e--)for(let t=0;t<bv;t++)for(let n=0;n<bv;n++){let c=n+e*bv+t*Cv,l=c+d+bv+f*Cv,u=e===39||n+d<0||n+d>=95||t+f<0||t+f>=95?1:(1-m)*((1-p)*h[l]+p*h[l+1])+m*((1-p)*h[l+Cv]+p*h[l+Cv+1]),v=e===39||n===0||t===0||n===95||t===95?1:.46*g[c+bv]+.135*(g[c+bv+1]+g[c+bv-1]+g[c+bv+Cv]+g[c+bv-Cv]);o[c]=v,a[c]=u,g[c]=v*(1-s[c]*.85),h[c]=u*(1-s[c]);let y=i[c]*(.21*v+.95*u);_[c*3]=r[c*3]*y,_[c*3+1]=r[c*3+1]*y*.923,_[c*3+2]=r[c*3+2]*y*.814}let v=_.slice(),y=new Float32Array(v.length);for(let e=0;e<8;e++){for(let e=1;e<95;e++)for(let t=1;t<39;t++){let n=e*Cv+t*bv+1,a=n+bv-2;for(let e=n;e<a;e++){let t=1-s[e];for(let n=0;n<3;n++){let a=e*3+n,o=v[a-3]+v[a+3]+v[a-288]+v[a+288]+v[a-Cv*3]+v[a+Cv*3];y[a]=_[a]+o*(t*.159+i[e]*r[a]*.093)}}}let e=v;v=y,y=e}let b=new Uint8Array(wv*4);for(let e=0;e<wv;e++){for(let t=0;t<3;t++)b[e*4+t]=Math.round(255*Math.min(1,v[e*3+t]*1.78));b[e*4+3]=Math.round(255*(.68*o[e]+.32*a[e]))}let x=new pr(b,bv,xv,bv);return x.format=E,x.minFilter=x.magFilter=c,x.needsUpdate=!0,x.name=`湖洲 · 间接光与天空可见度`,x}(p3,rv.solar.value);function i6(e=c3.clientWidth,t=c3.clientHeight,n=null){u3.setPixelRatio(n??y0(2,b0(1.35,devicePixelRatio),Math.sqrt(36e5/(e*t)))),u3.setSize(e,t,!1);let r=e/t,i=b0(4.97,7.88/r);Object.assign(m3,{left:-i*r,right:i*r,top:i,bottom:-i}),m3.updateProjectionMatrix()}i6(),S3({willow:`willow`,pavilion:`pavilion`,lagoon:`lagoon`,cube:!0,birds:`birds`,front:`front`,porpoise:`porpoise`,bay:`bay`,bank:`bank`}[location.hash.slice(1)]??(g3||l3)),window.addEventListener(`resize`,()=>{let e=Math.abs(m3.zoom-b3())<.001&&h3.target.distanceTo(_3)<.02&&m3.getWorldDirection(X()).dot(v3.clone().normalize())<-.9999;i6(),e&&S3(!0)});var a6=new id,o6=new Co(X(0,1,0),0),s6=[[0,1,5],[1,0,10],[0,-1,15],[-1,0,10]].map(([e,t,n])=>new Co(X(e,0,t),-n));function c6(e,t){a6.setFromCamera(new B(e/c3.clientWidth*2-1,1-t/c3.clientHeight*2),m3);let n=a6.ray,r=n.intersectPlane(o6,X());if(r&&Math.abs(r.x)<=10&&Math.abs(r.z+5)<=10)return{p:r,water:cv(r.x,r.z/nv)<-.02};for(let e of s6){if(n.direction.dot(e.normal)>=-1e-4)continue;let t=n.intersectPlane(e,X());if(t&&t.y<.54&&t.y>-3.05&&Math.abs(t.x)<10.001&&Math.abs(t.z+5)<10.001)return{p:t,side:e.normal}}return{}}function l6(e){m3.zoom>b3()*1.28?S3(!0):e.p?e.side?x3(e.p,e.side.clone().add(X(.09,.13,.04)),1.55):x3(e.p,y3,1.84):S3(g3)}var u6=null,d6=null;c3.addEventListener(`pointerdown`,e=>{(u6=e.isPrimary&&e.button===0?{x:e.clientX,y:e.clientY,id:e.pointerId,t:e.timeStamp}:null)||(d6=null)}),c3.addEventListener(`pointercancel`,()=>{u6=d6=null}),c3.addEventListener(`pointermove`,e=>{u6&&Math.hypot(e.clientX-u6.x,e.clientY-u6.y)>7&&(u6=d6=null)}),c3.addEventListener(`pointerup`,e=>{let t=u6;if(u6=null,!t||t.id!==e.pointerId||e.timeStamp-t.t>390)return;let n=c6(t.x,t.y);if(d6&&e.timeStamp-d6.t<366&&Math.hypot(t.x-d6.x,t.y-d6.y)<32)l6(n),d6=null;else if(d6=t,n.water){let e=rv.impulses.value;for(let t=e.length-1;t>0;t--)e[t].copy(e[t-1]);e[0].set(n.p.x,n.p.z,m6),rv.wake.value.copy(e[0])}});var f6={lo:X(-10.6,-3.1,-15.6),hi:X(10.6,3.84,5.6)},p6=X(),m6=0,h6=performance.now();function g6(e){m6=e;let t=e%10;return rv.clockSec.value=l3?t:e,w3(t),T3(t),e6(t),t6(t),E3(t),n6(t),r6(t),f3.userData.capture=l3,f3.userData.time=rv.clockSec.value,m0(u3,f3,m3,t),d3(f3,m3,l3)}function _6(e){let t=y0(.06,b0(0,(e-h6)*.001));h6=e,h3.update(),p6.copy(h3.target).clamp(f6.lo,f6.hi).sub(h3.target),h3.target.add(p6),m3.position.add(p6),document.hidden||g6(m6+t),requestAnimationFrame(_6)}l3?window.studio={render:g6,resize:i6,reset:S3,camera:m3,control:h3}:requestAnimationFrame(_6);</script></body>

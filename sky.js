@@ -9,13 +9,12 @@ export function morning(scene,lake){
     depthWrite:false,depthTest:false,uniforms,
     vertexShader:`
       varying vec2 screen,sunPlane;
-      uniform vec3 solar;
+      uniform vec3 sunDisc;
       void main(){
         screen=uv;
         // Fix the solar disc on the ray through the west bank, using the
         // same world direction as the shadow map. Its halo moves with it.
-        vec3 centre=vec3(-5.86,.0,-5.04)+solar*(4.21/solar.y);
-        vec4 projected=projectionMatrix*viewMatrix*vec4(centre,1.);
+        vec4 projected=projectionMatrix*viewMatrix*vec4(sunDisc,1.);
         vec2 scale=vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
         sunPlane=(position.xy-projected.xy/projected.w)/scale;
         gl_Position=vec4(position.xy,1.,1.);
