@@ -45,18 +45,13 @@ ${projectionGLSL}
 uniform float breeze;
 uniform float mirrorPass;
 ${waterOptics}
-// Aerial perspective follows the orbit. Evaluate relative to the centre of
-// the wetland so that zooming in does not put the foreground inside the mist.
+// Retain underwater attenuation without fading the distant bank.
 vec3 daylight(vec3 color,vec3 point){
-  vec3 towardEye=vec3(viewMatrix[0][2],0.,viewMatrix[2][2]);
-  float depth=dot(vec3(.0,.0,-5.)-point,towardEye);
-  float farBank=smoothstep(-3.,12.,depth);
-  float air=smoothstep(-.61,.15,point.y);
-  if(point.y<-.001)color=submerged(color,point,vec3(towardEye.x,viewMatrix[1][2],towardEye.z));
-  vec3 c=color*mix(vec3(.95,.992,1.043),vec3(1.,1.,1.003),air);
-  vec3 haze=mix(vec3(.191,.405,.489),vec3(.426,.677,.748),smoothstep(1.3,5.4,point.y));
-  float veil=farBank*air*(.055+.086*smoothstep(3.,12.,depth));
-  return mix(c,haze,veil);
+  if(point.y<-.001){
+    vec3 eye=vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]);
+    color=submerged(color,point,eye);
+  }
+  return color*mix(vec3(.95,.992,1.043),vec3(1.,1.,1.003),smoothstep(-.61,.15,point.y));
 }
 float skyVisibility(vec3 world){
   vec3 sc=(sunProj*vec4(world,1.)).xyz*.5+.5;
