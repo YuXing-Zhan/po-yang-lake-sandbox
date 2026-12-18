@@ -12,10 +12,65 @@ export const vec=(...v)=>new T.Vector3(...v)
 export const WIDTH=10, DEPTH=7.30, CENTER=-3.65, FRONT=CENTER+DEPTH, BACK=CENTER-DEPTH, BOTTOM=-3.05, Z_SCALE=WIDTH/DEPTH
 export const uniforms={...illumination,drip:{value:new T.Vector3(0,0,-8)},tuftMask:{value:carpet()}, duckHeading:{value:[new T.Vector4(),new T.Vector4()]},splashes:{value:Array.from({length:4},()=>new T.Vector4(0,0,10,0))},duck0:{value:new T.Vector2()},duck1:{value:new T.Vector2()},feet:{value:Array.from({length:4},()=>new T.Vector4(0,0,0,0))},clockSec:{value:0},tide:{value:0},rise:{value:0},wake:{value:new T.Vector3(0,0,-20)},bill:{value:new T.Vector3(0,0,-20)}}
 
+// The low swale connects the sheltered backwater to the feeding shelf.
+// Each station describes lateral position, half-width and water depth.
+// Interpolate along z with a smooth slope to keep the bends continuous.
+const stations=[
+  [-1.54,.75,.64],[-1.06,1.08,.61],[.11,.83,.575],[.04,.83,.53],
+  [-.77,.93,.44],[-.62,.85,.412],[.57,1.11,.368],[1.54,1.27,.315],
+  [1.94,1.17,.206],[1.85,.92,.213],[1.74,.89,.19]
+]
+function channelAt(z,j){
+  const q=clamp((z+7.25)/9.6)*10
+  const i=min(9,Math.floor(q)),u=q-i
+  const A=stations[max(i-1,0)][j],B=stations[i][j],C=stations[i+1][j],D=stations[min(10,i+2)][j]
+  const m0=(C-A)*.5,m1=(D-B)*.5
+  return B+u*(m0+u*(3*(C-B)-2*m0-m1+u*(2*(B-C)+m0+m1)))
+}
+export function riverCentre(z){
+  return channelAt(z,0)+.057*sin(4.01*z)
+}
+function positiveBank(x,z,h){
+  // Broad high backshore, lower secondary levee and a grazed narrow toe.
+  // Keep relief at the settlement and at animal crossing points unchanged.
+  if(h<-.1||z>-.75)return h
+  const hill=(cx,cz,sx,sz,slant=0)=>exp(-(((x-cx+slant*(z-cz))/sx)**2+((z-cz)/sz)**2))
+  const levee=.76*hill(-7.25,-9.61,3.21,1.67,.55)+.364*hill(-3.81,-9.51,1.59,.97,-.43)
+    +.33*hill(-8.96,-5.29,1.96,1.18,-.61)+.58*hill(8.91,-7.41,1.94,1.78,.42)
+    +.296*hill(5.43,-10.19,1.82,1.14,-.81)+.17*hill(3.74,-5.86,1.65,1.1,.41)
+    +.147*hill(-4.27,-2.86,2.62,1.31,-.23)
+  const rise=levee*(1+.087*sin(x*2.76-z*1.27)+.076*cos(3.24*z+.87*x))
+  return h+rise*smooth((h+.175)/.54)*smooth((-z-.75)/.94)
+}
+function relief(x,z,h){
+  let bank=positiveBank(x,z,h)
+  if(z>1.74||z< -7.1||x< -3.36||x>4.41)return bank
+  // A gently eroded nose across from the feeding shelf. The secondary
+  // channel turns into a sheltered pocket instead of a needle-like island.
+  const bar=.26-.115*(x-2.83+.52*(z+2.05))**2-.21*(z+2.56)**2
+    +.038*cos(x*2.04-z*2.72)+.033*sin(3.05*z+x*.85)
+  const lap=max(0,.18-abs(bar-bank))
+  const bridge=max(bank,bar)+lap*lap/.72
+  bank+=(bridge-bank)*smooth((x-.32)/.91)*smooth((4.41-x)/.85)*smooth((-z-.44)/.93)
+  const scoured=.159-.44*(z+1.31)-.074*cos(x*2.5-z)
+  const toe=smooth((x-2.26)/.89)*smooth((4.41-x)/.69)*smooth((1.07-z)/.73)
+  bank+=(min(bank,max(-.154,scoured))-bank)*toe
+  const dx=x-riverCentre(z)
+  const width=channelAt(z,1)+.041*sin(2.4*x+z*5.14)+.046*sin(2.88*z-.87*x)
+  const edge=abs(dx)/width
+  const depth=channelAt(z,2)
+  const grade=-depth+(depth+.014)*edge**1.71+.013*sin(5.11*x-3.2*z)
+  // Rounded shoulders soften the join between the cut and the old meadow.
+  const join=max(0,.174-abs(bank-grade))
+  const cut=min(bank,grade)-join*join/.696
+  const influence=smooth((z+7.1)/.85)*smooth((1.74-z)/1.27)
+  return bank+(cut-bank)*influence
+}
+
 // A low wetland basin, two meanders, a shallow sill and a deeper foreground channel.
 // All heights are illustrative model units, not a measured elevation grid.
 export function ground(x,z){
-  const bank=marshHeight(x,z)
+  const bank=relief(x,z,marshHeight(x,z))
   if(z<-3.22)return bank
   // A single channel, continuous across all twenty units of the illustrative cut.
   const shoal=-2.21+.137*sin(x*1.35+z*.51)+.065*cos(2.51*x-z*3.2)+.025*sin(7.2*x+8.6*z)
@@ -45,7 +100,7 @@ function marshHeight(x,z){
    +.43*exp(-((x+3.7)**2/2.55+(z+2.86)**2/1.02))
   const bend=b-.38+.38*(a-2.2)-.15*sin(a*2.1)
   const shelf=-.12-.09*bend-.16*bend*bend-.25*(a-2.36)**2*.19+.03*cos(a*4.1-b)
-  const bar=.205-.078*(a-3.55)**2-1.84*(b+.09+.21*(a-3.15)+.14*(a-3.46)**2)**2
+  const bar=-.114-.031*(a-3.55)**2-.32*(b+.07+.28*(a-3.15))**2
   const grassTip=.21-.35*(a+4.98)**2-.74*(b-3.11)**2
   const core=max(bank,shelf,bar+grain,grassTip+grain)
   const blend=max(smooth((abs(x)-4.72)/1.31),smooth((-z-3.24)/1.59))
@@ -63,7 +118,8 @@ function marshHeight(x,z){
     const top=high*zone+grain+.045*sin(X*2.7+Z*1.31)
     const slope=smooth((edge+1.09)/1.33)
     const level=-1.37+(top+1.37)*slope
-    deep=max(deep,level)
+    const overlap=max(0,.146-abs(deep-level))
+    deep=max(deep,level)+overlap*overlap/.584*smooth((level+1.29)/.56)
   }
   // The west shore wraps around a small backwater.
   shelfBar(-5.56,-2.71,2.22,1.32,.37,.48,-.087)
@@ -161,10 +217,15 @@ export function terrain(scene){
       float marks=texture2D(tuftMask,flow*vec2(-.617,.85)+.237).b-.5;
       float rootMass=dot(variation,vec3(.32,.55,.4))+.32*marks;
       float wet=y+.005*shoreGrain+.009*sin(vP.z*18.-vP.x*11.)+.019*rootMass;
-      vec3 sand=mix(vec3(.244,.183,.082),vec3(.88,.582,.234),smoothstep(-.042,.092,wet));
-      sand*=vec3(.94,.95,.91)+.063*patchy+.026*shoreGrain;
-      float band=.12+.048*variation.r+.035*variation.g+.034*variation.b+.031*marks;
-      float green=smoothstep(band-.047,band+.047,wet);
+      float flats=smoothstep(.09,.76,patchy+.38*variation.g-.09*sin(vP.z*6.88+vP.x*2.));
+      float steep=1.-abs(normalize(cross(dFdx(wp),dFdy(wp))).y);
+      vec3 silt=mix(vec3(.104,.114,.055),vec3(.361,.229,.084),flats);
+      vec3 sand=mix(silt,vec3(.786,.531,.233),smoothstep(-.035,.122,wet)*(.96-.41*steep));
+      sand*=vec3(.94,.96,.93)+.071*patchy+.042*shoreGrain;
+      float rim=1.-smoothstep(.0,.027,abs(wet-.019));
+      sand+=vec3(.057,.072,.042)*rim*smoothstep(.16,.69,flats);
+      float band=.061+.077*flats+.036*variation.r+.055*variation.g+.048*variation.b+.044*marks-.031*steep;
+      float green=smoothstep(band-.043,band+.028,wet);
       float topcoat=smoothstep(.25,.68,patchy+.38*variation.r+.16*variation.g);
       vec3 veg=mix(vec3(.056,.31,.118),vec3(.288,.557,.066),topcoat);
       veg*=.89+.34*rootMass+.16*marks;
@@ -200,7 +261,7 @@ export function terrain(scene){
     }
   }
   banks(scene,rim)
-  put(scene,new T.BoxGeometry(2*WIDTH,.024,2*DEPTH),new T.MeshBasicMaterial({color:0x6b4d42}),0,BOTTOM,CENTER)
+  put(scene,new T.BoxGeometry(2*WIDTH,.024,2*DEPTH),new T.MeshBasicMaterial({color:0x3c4243}),0,BOTTOM,CENTER)
   water(scene,g,rim)
 }
 

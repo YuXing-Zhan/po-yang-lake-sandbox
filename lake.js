@@ -5,6 +5,7 @@ import { vegetation } from './flora.js'
 import { irradiance } from './irradiance.js'
 import { canopyField } from './ecolight.js'
 import { sunlightVolume } from './sunmist.js'
+import {strand} from './strand.js'
 import { lightPass } from './lights.js'
 import { meadowPlants } from './meadow.js'
 import { pavilion } from './pavilion.js'
@@ -77,6 +78,7 @@ for(let i=0;i<4;i++)for(let j=0;j<4;j++){
 
 seedShapes(73419)
 meadowPlants(lake)
+strand(lake)
 uniforms.coverField.value=canopyField(lake)
 uniforms.volumeLight.value=irradiance(lake,uniforms.solar.value)
 function resize(w=canvas.clientWidth,h=canvas.clientHeight,scale=null){

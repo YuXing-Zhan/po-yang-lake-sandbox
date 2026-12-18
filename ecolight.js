@@ -78,8 +78,8 @@ export function canopyField(root){
     const cavity=Math.max(0,slope[k]-heights[k])
     data[c]=Math.round(255*(1-Math.exp(-density*1.76-cavity*4.2)))
     data[c+1]=Math.round(255*(1-Math.exp(-shade[k]*4.8)))
-    data[c+2]=Math.round(255*Math.min(1,Math.max(0,(heights[k]+2.7)/3.6)))
-    data[c+3]=Math.round(255*Math.min(1,Math.max(0,(slope[k]+2.7)/3.6)))
+    data[c+2]=Math.round(255*Math.min(1,Math.max(0,(heights[k]+2.7)/4.23)))
+    data[c+3]=Math.round(255*Math.min(1,Math.max(0,(slope[k]+2.7)/4.23)))
   }
   const result=new T.DataTexture(data,size,size,T.RGBAFormat)
   result.name='冠下漫射 · 林窗与近地遮蔽'
@@ -99,7 +99,7 @@ vec4 coverAt(vec3 p){
 }
 vec3 bounce(vec3 rgb,vec3 p,float direct){
   vec4 field=coverAt(p);
-  float gap=max(0.,p.y+2.7-field.b*3.6);
+  float gap=max(0.,p.y+2.7-field.b*4.23);
   float shelter=field.g*(1.-smoothstep(.0,2.98,gap));
   float contact=field.r*exp(-10.4*gap);
   float density=min(1.,shelter*.76+contact*1.18);
