@@ -53,8 +53,8 @@ vec3 daylight(vec3 color,vec3 point){
   float farBank=smoothstep(-3.,12.,depth);
   float air=smoothstep(-.61,.15,point.y);
   if(point.y<-.001)color=submerged(color,point,vec3(towardEye.x,viewMatrix[1][2],towardEye.z));
-  vec3 c=color*mix(vec3(.95,.992,1.043),vec3(1.028,1.,.978),air);
-  vec3 haze=mix(vec3(.268,.413,.41),vec3(.541,.629,.624),smoothstep(1.3,5.4,point.y));
+  vec3 c=color*mix(vec3(.95,.992,1.043),vec3(1.,1.,1.003),air);
+  vec3 haze=mix(vec3(.191,.405,.489),vec3(.426,.677,.748),smoothstep(1.3,5.4,point.y));
   float veil=farBank*air*(.055+.086*smoothstep(3.,12.,depth));
   return mix(c,haze,veil);
 }

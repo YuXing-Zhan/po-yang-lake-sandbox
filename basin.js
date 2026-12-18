@@ -1,3 +1,4 @@
+import {listen} from './marshEvents.js'
 import * as T from 'three'
 import {travel} from './rhythm.js'
 import {Shapes,rgb} from './craft.js'
@@ -178,6 +179,7 @@ function swimmer(scene,deep,scale,jumps=false){
 function fish(scene,school,offset,dy,sz,speed,phase){
   const deep=school===2||school===3&&sz>1.18
   const {root,swim}=swimmer(scene,deep,sz)
+  const sense=listen(school===3?3.39:2.87,.034+.081*sz+.037*sin(phase),1.17+.161*sz)
   return t=>{
     const clock=travel(t,school*1.8+.22*phase,.87+.17*sz,.91)
     const v=clock.angle
@@ -189,17 +191,25 @@ function fish(scene,school,offset,dy,sz,speed,phase){
     const clearance=Math.max(ground(x-.15,z),ground(x,z),ground(x+.15,z))+.165*sz+.041
     const y=(cruise+clearance+Math.sqrt((cruise-clearance)**2+.006))*.5
     const beat=(deep?10:14)*v+phase+.72*sin(v*4)+t*tau*.3
-    const intensity=clock.speed*(deep?.062:.081)+.012
-    swim.set(beat,intensity)
+    const sx=school===3?9.032+.398*sin(a):x
+    const szWorld=school===3?.98+1.69*cos(a)+offset:Z_SCALE*z
+    const yaw=school===3?Math.atan2(1.69*sin(a),.398*cos(a)):-Math.atan2(.273*Z_SCALE*cos(a),-rx*sin(a))
+    const cue=sense(sx,szWorld,yaw)
+    const startle=cue.alert
+    const intensity=clock.speed*(deep?.062:.081)+.012+.083*startle
+    swim.set(beat+2.43*startle,intensity)
     const wag=.36*intensity*sin(beat)
-    if(school===3){
-      root.position.set(9.032+.398*sin(a),dy+.085*cos(2*a),.98+1.69*cos(a)+offset)
-      root.rotation.y=Math.atan2(1.69*sin(a),.398*cos(a))+wag
-    }else{
-      root.position.set(x,y,Z_SCALE*z)
-      root.rotation.y=-Math.atan2(.273*Z_SCALE*cos(a),-rx*sin(a))+wag
+    // Break the school briefly, with the bed limiting the depth of the dive.
+    const px=sx-.246*cue.dx,pz=szWorld-.203*cue.dz
+    const base=school===3?dy+.085*cos(2*a):y
+    let height=base
+    if(startle>.0001){
+      const floor=ground(px,pz/Z_SCALE)+.108*sz
+      height=base-Math.max(0,Math.min(base-floor,(.176+.046*sz)*startle))
     }
-    root.rotation.z=.048*cos(3*a)+.056*cos(2*v+phase)
+    root.position.set(px,height,pz)
+    root.rotation.y=yaw+wag-.41*cue.turn
+    root.rotation.z=.048*cos(3*a)+.056*cos(2*v+phase)-.142*startle
     root.rotation.x=.11*cos(a+.35)+.039*cos(beat)
   }
 }
@@ -314,7 +324,7 @@ export function basin(scene,lake){
     [2,-.86,-.96,1.05,1,.44],[2,-.53,-.61,1.34,1,.21],[2,.04,-1.17,1.74,1,.06],[2,.46,-.68,1.12,1,6.14],[2,.95,-.88,.85,1,5.92],
     [0,-.47,-1.04,.57,1,4.84],[0,-.06,-1.14,.84,1,4.6],[0,.36,-.971,.71,1,4.42],[0,.72,-1.20,.89,1,4.22]
   ].map(args=>fish(scene,...args))
-  fishSchool.push(leap(scene,0,1.432,4.217,.14,2.58,1.741,.542),
-    leap(scene,1,7.31,.29,1.167,7.22,1.76,.508))
-  return t=>{for(const update of fishSchool)update(t)}
+  const jumpers=[leap(scene,0,1.432,4.217,.14,2.58,1.741,.542),
+    leap(scene,1,7.31,.29,1.167,7.22,1.76,.508)]
+  return t=>{for(const jump of jumpers)jump(t);for(const update of fishSchool)update(t)}
 }

@@ -1,9 +1,11 @@
+import {listen} from './marshEvents.js'
 import * as T from 'three'
 import {travel,step,windowed} from './rhythm.js'
 import {Shapes,rgb} from './craft.js'
 import {ground,vec,tau,PI,sin,cos,rand,Z_SCALE,seedShapes,surfaceAt,uniforms} from './land.js'
 
 function hare(scene,x,z,s,angle,phase){
+  const sense=listen(6.72,s>.98?.09:.23,1.57)
   const root=new T.Group()
   scene.add(root)
   root.position.set(x,ground(x,z),z*Z_SCALE);root.rotation.y=angle;root.scale.setScalar(s)
@@ -97,7 +99,9 @@ function hare(scene,x,z,s,angle,phase){
       knee.rotation.z=-.61*jump-.51*launch-.108*walk
       knee.rotation.y=.093*walk
     }
-    const nibble=step(u,2.219,1.456).arch+step(u,7.014,.97).arch
+    const cue=sense(tx,tz*Z_SCALE,yaw)
+    const listenUp=cue.alert*(1-jump)
+    const nibble=(step(u,2.219,1.456).arch+step(u,7.014,.97).arch)*(1-.87*listenUp)
     const sniff=.5+.5*sin(22*a+.6*sin(4*a))
     skull.position.set(.232+.035*nibble,.545-.148*nibble,0)
     skull.rotation.y=.18*sin(2*a)-.19*shuffle
@@ -110,11 +114,19 @@ function hare(scene,x,z,s,angle,phase){
     ears[0].rotation.z=.16+.35*Math.max(0,sin(a*3))**14+.48*jump+.09*launch
     ears[1].rotation.x=.18+.093*cos(2*a)
     ears[1].rotation.z=.06+.21*Math.max(0,sin(a*3-.82))**13+.41*jump-.09*launch
+    skull.position.y+=.069*listenUp
+    skull.rotation.y+=.352*cue.turn*(1-jump)
+    skull.rotation.z+=.18*listenUp
+    ears[0].rotation.x+=.266*listenUp+.139*cue.turn
+    ears[1].rotation.x-=.169*listenUp-.122*cue.turn
+    ears[0].rotation.z-=.262*listenUp
+    ears[1].rotation.z-=.129*listenUp
     uniforms.shoreLife.value[s>.98?0:1].set(tx,tz*Z_SCALE,s*(.328+.117*jump),.58-.39*jump)
   }
 }
 
 function kingfisher(scene){
+  const sense=listen(9.25,.047,1.86)
   const bough=new Shapes(),bird=new Shapes(),beak=new Shapes()
   const base=vec(-3.86,ground(-3.86,1.57)-.02,1.57*Z_SCALE)
   const tip=vec(-3.28,.884,1.66*Z_SCALE)
@@ -151,6 +163,11 @@ function kingfisher(scene){
     perch.rotation.y=-.36+.28*(windowed(t,4.11,.51)-windowed(t,6.45,.38))
     head.rotation.y=.15*sin(2*a)-.36*Math.max(cos(a*2+.6),0)**5
     head.rotation.z=-.12-.28*Math.max(0,sin(a))**4
+    const cue=sense(tip.x,tip.z,perch.rotation.y)
+    head.rotation.y=head.rotation.y*(1-cue.alert)+.74*cue.turn
+    head.rotation.z-=.29*cue.alert
+    head.position.x=.017+.052*cue.alert
+    head.position.y=.336-.029*cue.alert
   }
 }
 // Use the local slope under each animal for the two independent tilt axes.
@@ -162,6 +179,7 @@ function landPose(root,x,z,angle,lift,s){
   root.rotation.set(-.33*Math.tanh(dz/(r*.77)),angle,.33*Math.tanh(dx/(r*.77)),'YXZ')
 }
 function softshell(scene,x,z,s,index){
+  const sense=listen(5.84,.149+index*.132,2.04)
   const root=new T.Group()
   root.name='中华鳖 · 滩缘'
   root.scale.setScalar(s);root.rotation.order='YXZ'
@@ -231,6 +249,10 @@ function softshell(scene,x,z,s,index){
     neck.position.set(.17+.057*speed-.051*Math.max(0,cos(b))**8,.097+.021*cos(b),.006)
     neck.rotation.z=.067+.22*(1-speed)*damp+.06*sin(b*2)
     neck.rotation.y=.15*cos(a*4)+.27*cos(b)
+    const cue=sense(mx,mz*Z_SCALE,yaw)
+    neck.position.x-=.078*cue.alert
+    neck.position.y-=.032*cue.alert
+    neck.rotation.y+=.39*cue.turn
     eye.scale.y=1-.96*Math.max(0,cos(b*2))**61
     uniforms.shoreLife.value[index+2].set(mx,mz*Z_SCALE,s*.308,.61)
   }

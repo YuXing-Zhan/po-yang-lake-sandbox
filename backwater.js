@@ -1,3 +1,4 @@
+import {listen} from './marshEvents.js'
 import * as T from 'three'
 import {vec,cos,sin,tau,Z_SCALE,uniforms} from './land.js'
 import {travel,step} from './rhythm.js'
@@ -49,7 +50,8 @@ function mallard(scene,male,index){
   const eye=eyes.finish(neck,{name:'绿头鸭 · 眨眼',cast:false})
   eye.position.y=.202
   head.finish(neck,{name:'绿头鸭 · 头颈'})
-  return t=>{
+  const listenForSplash=listen(3.34,.11+.083*index,1.72)
+  const pose=t=>{
     const a=t*tau/10,b=a+.31*index
     const {angle,speed}=travel(t,1.61+index*.49,1.39,.93)
     const u=angle+index*.31+5.32
@@ -75,6 +77,29 @@ function mallard(scene,male,index){
     uniforms['duck'+index].value.set(x,z)
     const yaw=root.rotation.y
     uniforms.duckHeading.value[index].set(cos(yaw),-sin(yaw),speed,graze)
+  }
+  // Find the actual bill contact on the downstroke once per duck. A wave
+  // continues to expand after the bird raises its head and swims away.
+  const tip=vec()
+  const peak=4.804-4.27*index
+  let a=peak-.51,b=peak
+  for(let i=0;i<13;i++){
+    const t=(a+b)*.5
+    pose(t)
+    neck.localToWorld(tip.set(.297,.126,0))
+    if(tip.y>.006)a=t
+    else b=t
+  }
+  const mark=uniforms.dipMarks.value[index]
+  mark.set(tip.x,tip.z,10,.54)
+  return t=>{
+    pose(t)
+    mark.z=(t-b+10)%10
+    const cue=listenForSplash(root.position.x,root.position.z,root.rotation.y)
+    const free=1-uniforms.duckHeading.value[index].w
+    neck.rotation.y+=.44*cue.turn*free
+    neck.rotation.z+=.116*cue.alert*free
+    neck.position.y+=.037*cue.alert*free
   }
 }
 export function floating(scene){

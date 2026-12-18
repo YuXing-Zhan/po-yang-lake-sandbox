@@ -1,3 +1,4 @@
+import {lakeWind} from './wind.js'
 // All optical distances below are in the model's world units, after the
 // non-uniform scale of the diorama. The two viewing faces are clear cuts.
 export const waterOptics=`
@@ -40,7 +41,9 @@ vec3 submerged(vec3 paint,vec3 p,vec3 eye){
 // cut, the floating leaves and the reflecting surface. h, dh/dx, dh/dz
 // all come from the same phase. Frequencies wrap over the studio loop.
 export const swell=`
-    uniform vec3 impulses[3];
+    ${lakeWind}
+    uniform vec3 impulses[3],bill,drip;
+    uniform vec4 splashes[4],feet[4],dipMarks[5];
     vec3 carrier(vec2 p,vec2 k,float phase,float height){
       float u=dot(p,k)+phase;
       return height*vec3(sin(u),k*cos(u));
@@ -48,7 +51,7 @@ export const swell=`
     vec4 windWaves(vec2 p,float t){
       float windFront=sin(dot(p,vec2(.673,-.847))-.69*sin(t))+
                 .64*cos(dot(p,vec2(1.075,.377))-t+.31*sin(1.76*p.y-t));
-      float windAmount=smoothstep(-.95,1.24,windFront);
+      float windAmount=.32*smoothstep(-.95,1.24,windFront)+.68*windAt(p,.0,t-.19);
       // A long swell and a crossing train of shorter wind waves. Almost
       // flat pools remain between the rippled patches.
       vec3 slow=carrier(p,vec2(1.78,3.133),.68-2.*t,.0051)
@@ -81,6 +84,13 @@ export const swell=`
       float grad=(-front*ahead+.394*tail*behind)*.0172/width;
       return vec2(lift,grad)*fade;
     }
+    float ringLift(vec2 xz,vec3 mark,float speed,float width,float force){
+      if(mark.z<=.0||mark.z>=2.67||force<.001)return .0;
+      vec2 d=xz-mark.xy;
+      float reach=mark.z*speed+.53;
+      if(dot(d,d)>reach*reach)return .0;
+      return disturbance(length(d),mark.z,speed,width).x*force;
+    }
     float wave(vec2 p){
       vec2 xz=p*vec2(1.,1.369863);
       float y=windWaves(xz,clockSec*.62831853).x;
@@ -89,6 +99,16 @@ export const swell=`
         float age=clockSec-tap.z;
         if(age>.0&&age<2.67)y+=disturbance(length(xz-tap.xy),age,.96,.063).x;
       }
+      for(int i=0;i<4;i++){
+        vec4 s=splashes[i];
+        y+=ringLift(xz,s.xyz,.689,.049,s.w);
+        y+=ringLift(xz,feet[i].xyz,.327,.038,.288);
+      }
+      for(int j=0;j<5;j++){
+        vec4 d=dipMarks[j];
+        y+=ringLift(xz,d.xyz,j<2?.358:.277,.034,d.w);
+      }
+      y+=ringLift(xz,bill,.444,.047,.82)+ringLift(xz,drip,.332,.04,.39);
       return y;
     }
 `

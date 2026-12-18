@@ -1,3 +1,4 @@
+import {willowDrift} from './willowDrift.js'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { terrain, uniforms, vec, PI, tau, max, min, seedShapes,Z_SCALE,ground } from './land.js'
@@ -76,7 +77,7 @@ pavilion(lake)
 seedShapes(21245491)
 const poseBirds=cranes(scene)
 morning(scene,lake)
-const flight=insectsAndBirds(scene),flock=floating(scene)
+const flight=insectsAndBirds(scene),flock=floating(scene),drift=willowDrift(scene)
 const swim=basin(scene,lake)
 const channel=river(scene,lake)
 marsh(lake)
@@ -168,7 +169,7 @@ function render(t){
   time=t
   const cycle=t%10
   uniforms.clockSec.value=capture?cycle:t
-  poseBirds(cycle);flight(cycle);swim(cycle);channel(cycle);flock(cycle);wildlife(cycle);air(cycle)
+  drift(cycle);flight(cycle);flock(cycle);swim(cycle);poseBirds(cycle);channel(cycle);wildlife(cycle);air(cycle)
   scene.userData.capture=capture
   scene.userData.time=uniforms.clockSec.value
   lightPass(renderer,scene,camera,cycle)

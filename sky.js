@@ -1,6 +1,7 @@
+import {windAt} from './wind.js'
 import * as T from 'three'
 import {put,vec,cos,sin,tau,uniforms} from './land.js'
-import {travel} from './rhythm.js'
+import {travel,step} from './rhythm.js'
 import {Shapes} from './craft.js'
 
 // A painted morning wash behind the object. The camera can move independently.
@@ -49,8 +50,8 @@ export function morning(scene,lake){
       float edge=smoothstep(c-.16,c-.025,h);
       float fold=max(1.38*arc(x,.34,.38),1.44*arc(x,-.34,.24))+.09*g;
       float light=smoothstep(fold-.068,fold+.238,h);
-      vec3 milk=mix(vec3(.694,.816,.849),vec3(1.,.983,.907),.26+.58*light+.13*h);
-      milk=mix(milk,vec3(1.,.996,.90),edge*.84);
+      vec3 milk=mix(vec3(.707,.844,.937),vec3(.985,.999,.994),.26+.58*light+.13*h);
+      milk=mix(milk,vec3(.987,1.,.998),edge*.84);
       float tail=(1.-smoothstep(.0,.038,abs(q.y+.198+.02*g)))*arc(x,.22,.79);
       tail+=.47*(1.-smoothstep(.0,.024,abs(q.y+.294)))*arc(x,-.21,.72);
       return mix(sky,milk,strength*.62*min(1.,b+.49*tail));
@@ -60,10 +61,10 @@ export function morning(scene,lake){
       vec3 sunDir=mat3(viewMatrix)*solar;
       float aspect=mirrorSize.x/mirrorSize.y;
       float r=length(sunPlane)/16.76;
-      vec3 color=mix(vec3(.873,.96,.904),vec3(.868,.925,.885),smoothstep(.06,.70,uv.y));
-      color=mix(color,vec3(.331,.658,.816),smoothstep(.61,1.09,uv.y));
+      vec3 color=mix(vec3(.855,.964,.925),vec3(.709,.917,.967),smoothstep(.06,.70,uv.y));
+      color=mix(color,vec3(.317,.634,.884),smoothstep(.61,1.09,uv.y));
       color=mix(color,vec3(.645,.837,.855),.48*smoothstep(.43,.76,length(uv-vec2(.53,.64))));
-      color=mix(color,vec3(1.,.859,.618),.81*exp(-4.16*r*r));
+      color=mix(color,vec3(.946,.987,.93),.59*exp(-6.41*r*r));
       vec2 p=vec2((uv.x-.5)*aspect+.5+.032*sunDir.x+.016*cloudShift.x,uv.y);
       color=cloudBank(color,p,vec2(1.15,.654),vec2(.472,.137),.89,1.1);
       color=cloudBank(color,p,vec2(1.5,.89),vec2(.31,.108),.84,9.1);
@@ -75,9 +76,9 @@ export function morning(scene,lake){
       color=cloudBank(color,p,vec2(.18,.942),vec2(.274,.032),.45,3.6);
       color=cloudBank(color,p,vec2(.94,.602),vec2(.557,.029),.51,2.5);
       color=cloudBank(color,p,vec2(-.12,.543),vec2(.59,.057),.57,.4);
-      float halo=.88*exp(-r*6.79)+.36*exp(-r*r*131.);
-      color=mix(color,vec3(1.,.924,.708),min(1.,halo));
-      color=mix(color,vec3(1.,.983,.895),.76*exp(-max(.0,r-.034)*25.2));
+      float halo=.648*exp(-r*8.34)+.191*exp(-r*r*169.);
+      color=mix(color,vec3(.974,.999,.909),min(1.,halo));
+      color=mix(color,vec3(.945,.991,.971),.282*exp(-max(.0,r-.034)*25.2));
       color=mix(color,vec3(1.,1.,.99),1.-smoothstep(.033,.0355,r));
       gl_FragColor=sRGBTransferEOTF(vec4(color,1.));
       #include <colorspace_fragment>
@@ -146,7 +147,7 @@ function swallow(scene,index,r,seed){
     wings[1].rotation.x=-flex
   }
 }
-function dragonfly(scene,x,z,y,seed,color){
+function dragonfly(scene,x,z,y,seed,color,index){
   const body=new T.Group()
   scene.add(body)
   const head=new Shapes()
@@ -175,6 +176,14 @@ function dragonfly(scene,x,z,y,seed,color){
     body.add(ghost)
     wings.push({wing,ghost,s})
   }
+  // An abdomen tip brushes the lake during a short hover. Store the impact
+  // in world coordinates so that its ring stays behind as the insect leaves.
+  const when=index?6.51:1.34
+  const strike=travel(when,seed*3,1.73,.62).angle+seed
+  const aim=-Math.atan2(.33*cos(strike),-.37*sin(strike)-.44*sin(2*strike))
+  const hx=x+.37*cos(strike)+.22*cos(2*strike),hz=z+.33*sin(strike)
+  const mark=uniforms.dipMarks.value[index+2]
+  mark.set(hx-.115*cos(aim),hz+.115*sin(aim),10,.463)
   return t=>{
     const {angle,speed}=travel(t,seed*3,1.73,.62)
     const a=angle+seed
@@ -183,6 +192,15 @@ function dragonfly(scene,x,z,y,seed,color){
     body.rotation.y=angleOfTravel+.061*(1.-speed)*sin(2*t*tau*.1)
     body.rotation.z=-.097+.088*cos(3*a)+.04*sin(4*t*tau*.1+seed)
     body.position.y+=.014*cos(t*tau*.5+seed)*(1.-speed)
+    const dip=step(t,when-.54,1.08).arch
+    const gust=windAt(body.position.x,body.position.z,y,t*tau*.1)
+    body.position.y+=(.021*gust)*(1-dip)
+    body.position.y+=(.071-body.position.y)*dip
+    body.position.x+=(hx-body.position.x)*dip
+    body.position.z+=(hz-body.position.z)*dip
+    body.rotation.z+=.64*dip
+    body.rotation.y+=Math.sin(aim-body.rotation.y)*dip
+    mark.z=(t-when+10)%10
     const phase=t*tau*8.2+seed+.78*sin(3*a)
     for(const {wing,ghost,s} of wings){
       const amplitude=.282+.118*speed
@@ -194,6 +212,6 @@ function dragonfly(scene,x,z,y,seed,color){
 }
 export function insectsAndBirds(scene){
   const agents=[swallow(scene,0,1.01,.82),swallow(scene,1,.77,1.36),swallow(scene,2,.62,2.00),
-    dragonfly(scene,-2.97,.01,.35,.34,0xf36531),dragonfly(scene,-1.35,3.84,.26,1.7,0x188595)]
+    dragonfly(scene,-2.97,.01,.35,.34,0xf36531,0),dragonfly(scene,-1.35,3.84,.26,1.7,0x188595,1)]
   return t=>{for(const update of agents)update(t)}
 }

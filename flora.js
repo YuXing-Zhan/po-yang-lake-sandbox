@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {shadows,portable} from './lights.js'
-import {breezeField} from './wind.js'
+import {breezeField,lakeWind} from './wind.js'
 import {sin,cos,rand,abs,tau,surfaceAt,geo,uniforms,put,smooth,clamp,PI,Z_SCALE} from './land.js'
 
 const col=s=>new T.Color(s)
@@ -106,7 +106,7 @@ export function vegetation(root,plot=null){
     ${breezeField}
     void main(){
       float t=clockSec*.62831853;
-      float gust=.5+.5*sin(t-.82*position.x-.6*position.z);
+      float gust=windAt(position.xz*vec2(1.,1.369863),position.y,t);
       vec3 p=flexPlant(position,bend,t,gust);
       if(position.x>3.68&&position.z< -1.97&&position.z> -3.91){
         for(int i=0;i<4;i++){
@@ -126,15 +126,16 @@ export function vegetation(root,plot=null){
   fragmentShader:`varying vec3 c;varying vec3 world;
     ${shadows}
     uniform sampler2D tuftMask;
+    ${lakeWind}
     void main(){
       float g=sin(world.x*1.6+world.z*1.3+sin(world.z*2.3))+sin(world.z*1.9-world.x*.7);
       vec3 grass=mix(c*vec3(.52,.78,1.08),c*vec3(1.07,1.08,.90),smoothstep(-.92,.80,g));
       vec3 fleck=texture2D(tuftMask,world.xz*.173).rgb-.5;
-      float swathe=sin(1.51*world.x+.98*world.z-breeze*2.+.31*sin(2.37*world.z-breeze));
+      float swathe=windAt(world.xz,world.y,breeze)+.127*sin(2.*breeze-.88*world.x-.51*world.z);
       grass*=.99+.20*fleck.r+.26*fleck.g+.18*fleck.b;
-      grass+=smoothstep(.57,.94,swathe)*vec3(.048,.039,.003)*smoothstep(.07,.51,c.g);
+      grass+=smoothstep(.57,.94,swathe)*vec3(.031,.039,.011)*smoothstep(.07,.51,c.g);
       float sun=sunlight(world);
-      vec3 painted=grass*mix(vec3(.178,.417,.672),vec3(1.155,1.04,.785),sun);
+      vec3 painted=grass*mix(vec3(.178,.417,.672),vec3(1.053,1.039,.949),sun);
       if(world.y<-.01){
         vec2 net=refractedLight(world);
         painted=painted*(.84+.21*net.y)+sun*net.x*vec3(.051,.136,.091);

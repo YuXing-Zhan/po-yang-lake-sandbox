@@ -101,7 +101,7 @@ export function toon(lightness=1,flat=.13){
       void main() {
         vec3 p=position;
         float t=clockSec*.62831853;
-        float gust=.5+.5*sin(t-.82*p.x-.6*p.z);
+        float gust=windAt(p.xz*vec2(1.,1.369863),p.y,t);
         p=flexPlant(p,bend,t,gust);
         tint=color;
         world=(modelMatrix*vec4(p,1.)).xyz;
@@ -133,7 +133,7 @@ export function toon(lightness=1,flat=.13){
         vec3 shade=mix(vec3(.376,.527,.724),vec3(.092,.376,.481),leaf);
         vec3 mid=mix(vec3(.836,.921,.978),vec3(.684,.856,.796),leaf);
         vec3 value=mix(shade,mid,trans);
-        value=mix(value,vec3(1.36,1.167,.863),hi);
+        value=mix(value,vec3(1.205,1.155,1.016),hi);
         value*=mix(vec3(.339,.525,.781),vec3(1.),s);
         value+=vec3(.285,.222,.134)*down*(1.-s)*smoothstep(-.91,.61,n.y);
         vec3 c=value*tint*brightness;
@@ -141,7 +141,7 @@ export function toon(lightness=1,flat=.13){
         float scatter=(.11+.16*rim)*s*leaf*max(0.,-light);
         c+=vec3(1.11,1.26,.29)*scatter*tint.g;
         float contour=smoothstep(.42,.87,rim)*smoothstep(-.41,.35,light)*s;
-        c+=vec3(.154,.117,.035)*hi*rim+vec3(.137,.093,.031)*contour;
+        c+=vec3(.132,.135,.071)*hi*rim+vec3(.098,.103,.063)*contour;
         c+=vec3(.084,.107,.061)*leaf*max(.0,-light)*s*smoothstep(.14,.46,tint.g);
         c+=vec3(.009,.029,.026)*max(0.,-n.y)*max(.09,tint.g);
         // Narrow, coloured contour on the side facing away from the sun.

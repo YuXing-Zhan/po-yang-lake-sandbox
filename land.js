@@ -11,7 +11,7 @@ export function rand(){seed=seed*16807%2147483647;return seed/2147483647}
 export const vec=(...v)=>new T.Vector3(...v)
 // The initial 10 × 7.3 unit shore stays in place within a 20 × 14.6 unit floodplain.
 export const WIDTH=10, DEPTH=7.30, CENTER=-3.65, FRONT=CENTER+DEPTH, BACK=CENTER-DEPTH, BOTTOM=-3.05, Z_SCALE=WIDTH/DEPTH
-export const uniforms={...illumination,impulses:{value:Array.from({length:3},()=>vec(0,0,-20))},drip:{value:new T.Vector3(0,0,-8)},tuftMask:{value:carpet()}, duckHeading:{value:[new T.Vector4(),new T.Vector4()]},splashes:{value:Array.from({length:4},()=>new T.Vector4(0,0,10,0))},duck0:{value:new T.Vector2()},duck1:{value:new T.Vector2()},feet:{value:Array.from({length:4},()=>new T.Vector4(0,0,0,0))},clockSec:{value:0},tide:{value:0},rise:{value:0},wake:{value:new T.Vector3(0,0,-20)},bill:{value:new T.Vector3(0,0,-20)}}
+export const uniforms={...illumination,dipMarks:{value:Array.from({length:5},()=>new T.Vector4(0,0,10,0))},impulses:{value:Array.from({length:3},()=>vec(0,0,-20))},drip:{value:new T.Vector3(0,0,-8)},tuftMask:{value:carpet()}, duckHeading:{value:[new T.Vector4(),new T.Vector4()]},splashes:{value:Array.from({length:4},()=>new T.Vector4(0,0,10,0))},duck0:{value:new T.Vector2()},duck1:{value:new T.Vector2()},feet:{value:Array.from({length:4},()=>new T.Vector4(0,0,0,0))},clockSec:{value:0},tide:{value:0},rise:{value:0},wake:{value:new T.Vector3(0,0,-20)},bill:{value:new T.Vector3(0,0,-20)}}
 
 // The low swale connects the sheltered backwater to the feeding shelf.
 // Each station describes lateral position, half-width and water depth.
@@ -270,11 +270,9 @@ export const waveGLSL=swell
 function water(scene,g,rim){
   const common=`
     uniform float clockSec,tide;
-    uniform vec3 wake, bill, drip;
+    uniform vec3 wake;
     uniform vec2 duck0,duck1;
     uniform vec4 duckHeading[2];
-    uniform vec4 feet[4];
-    uniform vec4 splashes[4];
     uniform vec2 mirrorSize,reflectUV;
     uniform vec3 sunDisc;
     uniform sampler2D mirrorMap;
@@ -344,7 +342,12 @@ function water(scene,g,rim){
         interaction+=.023*d/max(.01,du)*lap;
         crest+=.17*lap+.291*wake;
         contact+=.61*exp(-du*du*8.4);
-        if(head.w>.0)ripple(interaction,crest,trough,v-vec2(.457,.0),head.w,.24,.028,.19,along,time);
+        contact+=.149*head.w*exp(-113.*dot(v-vec2(.463,.0),v-vec2(.463,.0)));
+      }
+      for(int j=0;j<5;j++){
+        vec4 dip=dipMarks[j];
+        float speed=j<2?.358:.277;
+        ripple(interaction,crest,trough,world-dip.xy,dip.z,speed,.034,dip.w,along,time);
       }
       float shelter=smoothstep(.0,.066,depth);
       crest*=shelter;trough*=shelter;interaction*=shelter;
@@ -366,7 +369,7 @@ function water(scene,g,rim){
       vec2 skyUV=(world+ray.xz*(6.2/max(.322,ray.y))+.61*cloudShift)*.0138+.517;
       vec3 vault=texture2D(openings,skyUV).rgb;
       float haze=smoothstep(.165,.94,.59*vault.r+.39*vault.b);
-      vec3 sky=mix(vec3(.23,.533,.675),vec3(.859,.86,.631),haze);
+      vec3 sky=mix(vec3(.23,.533,.675),vec3(.773,.889,.896),haze);
       color=mix(color,sky,openWater*(.068+.413*fresnel)*(.47+.53*direct));
       color*=1.-min(.58,contact);
 
@@ -408,14 +411,14 @@ function water(scene,g,rim){
       float shine=path*(.29+.71*pow(align,4.));
       float glints=direct*openWater*(paint*(.153+.63*shine+.128*breezeStrength)+sparkle*.38);
       glints*=1.-.58*mask;
-      vec3 gold=vec3(1.,.849,.472);
-      color+=gold*(.234*shine+.113*pow(align,30.))*direct*openWater*(.56+fresnel);
+      vec3 silverLight=vec3(.943,1.,.961);
+      color+=silverLight*(.182*shine+.072*pow(align,30.))*direct*openWater*(.56+fresnel);
       color*=1.-.117*min(1.,trough);
       float rimEdge=min(10.-abs(p.x),7.30-abs(p.z+3.65));
       float edge=.16*(1.-smoothstep(.0,.014,rimEdge));
       float bank=(1.-smoothstep(.0,.027,abs(depth-.004)))*(.072+.17*direct);
       float foam=min(.772,glints+crest*.36+bank+edge);
-      color=mix(color,mix(vec3(.653,.92,.862),vec3(1.,.928,.666),direct*(.3+.62*shine)),foam);
+      color=mix(color,mix(vec3(.653,.92,.862),vec3(.977,1.,.934),direct*(.3+.62*shine)),foam);
       float opacity=.262+.251*smoothstep(.0,1.21,depth)+.226*fresnel;
       float coat=opacity+foam*.56+mask*.216+.31*contact+.098*trough;
       // Rays leaving the rear cut have no lake bed behind them. Fill only

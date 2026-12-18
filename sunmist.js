@@ -88,9 +88,9 @@ export function sunlightVolume(renderer){
         float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
         vec3 p=near+dir*(l+stepD*(.19+.62*jitter));
         float lum=0.,soft=0.,through=1.;
-        float phase=.972+.182*max(.0,dot(dir,solar));
+        float phase=.97+.107*max(.0,dot(dir,solar));
         float closeView=smoothstep(2.1,8.37,length(inversePV[1].xyz));
-        float hazeScale=mix(.39,1.,closeView);
+        float hazeScale=mix(.196,.505,closeView);
         vec2 drift=vec2(.83*cloudShift.x+.28*cloudShift.y,.49*cloudShift.y);
         vec3 flow=vec3(drift.x,.027*sin(breeze),drift.y);
         #pragma unroll_loop_start
@@ -115,7 +115,7 @@ export function sunlightVolume(renderer){
           // Narrow openings resolve within the broader pool of direct sun.
           // Give light over the far grove room to descend into the basin.
           float bank=1.-smoothstep(-8.,1.9,p.z);
-          float shaft=(.081*cloud.g+.347*cloud.a)*(.59+.79*cloud.b)*(.52+.88*vapor);
+          float shaft=(.078*cloud.g+.338*cloud.a)*(.59+.79*cloud.b)*(.52+.88*vapor);
           shaft*=.51+.49*bank;
           float warm=sun*(.204*low*(.32+.77*cloud.r)+high*(.0015+.0047*cloud.r+shaft));
           float cool=(.123*low+.0025*high)*(1.-.78*sun*cloud.r);
@@ -182,7 +182,7 @@ export function sunlightVolume(renderer){
           float distanceToRing=length(lakeDelta)-.96*seconds-.042*sqrt(.96*seconds);
           float cloud=exp(-43.*distanceToRing*distanceToRing)*(1.-smoothstep(.08,2.65,seconds));
           float highlight=smoothstep(.33,.91,c.g)*smoothstep(-.08,.12,c.b-c.r);
-          c+=vec3(.049,.037,.012)*cloud*highlight*step(z,.999);
+          c+=vec3(.033,.043,.042)*cloud*highlight*step(z,.999);
         }
         vec3 layers=texture2D(veil,st).rga*.4;
         layers+=texture2D(veil,st+pixel*vec2(1.2,.7)).rga*.15;
@@ -191,21 +191,21 @@ export function sunlightVolume(renderer){
         layers+=texture2D(veil,st-pixel*vec2(-.7,1.2)).rga*.15;
         vec2 air=layers.xy;
         c=mix(c,vec3(.43,.947,.767),layers.z*.84);
-        // Sun-facing vapour picks up honey and ivory, while the shaded
+        // Sun-facing vapour catches pearl-white daylight, while the shaded
         // pockets retain cool sage. No tint outside the actual air volume.
         float thickness=min(.91,air.x+air.y);
-        c=c*(1.-thickness*.90)+vec3(1.145,.88,.515)*air.x+vec3(.383,.519,.502)*air.y;
+        c=c*(1.-thickness*.90)+vec3(.93,.999,.973)*air.x+vec3(.313,.501,.558)*air.y;
         // A very soft bloom on actual bright petals, water and ivory only.
         float halo=glow(vec2(1.49,.71))+glow(vec2(-.71,1.49));
         halo+=.64*(glow(vec2(3.68,-1.26))+glow(vec2(1.26,3.68)));
         halo+=.38*(glow(vec2(1.99,6.77))+glow(vec2(6.77,-1.99)));
-        c+=vec3(1.,.912,.614)*(.021*halo)*(1.-smoothstep(.21,.91,lum));
-        // Clear cool shadows and a warm paper white. Leave the reds in the
+        c+=vec3(.952,1.,.983)*(.0146*halo)*(1.-smoothstep(.21,.91,lum));
+        // Clear cool shadows and a neutral paper white. Leave the reds in the
         // beaks clean even where a shaft passes right in front of the birds.
         float luma=dot(c,vec3(.2126,.7152,.0722));
         float tone=smoothstep(.07,.82,luma);
         c=mix(vec3(luma),c,1.068-.088*tone);
-        c*=mix(vec3(.859,.896,.965),vec3(1.073,1.056,.993),smoothstep(.0,.57,luma));
+        c*=mix(vec3(.862,.913,.968),vec3(1.018,1.044,1.037),smoothstep(.0,.57,luma));
         c+=vec3(.002,.006,.012)*(1.-smoothstep(.0,.166,luma));
         // Retain ivory in the highlights rather than clipping white feathers.
         vec3 excess=max(vec3(0.),c-.891);

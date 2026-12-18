@@ -1,3 +1,4 @@
+import {listen} from './marshEvents.js'
 import * as T from 'three'
 import {ground,Z_SCALE,vec,uniforms,clamp,smooth,cos,sin,tau,PI,geo,put} from './land.js'
 import {Shapes,toon} from './craft.js'
@@ -7,6 +8,7 @@ import {shade} from './lights.js'
 const white=0xfff9e7, pearl=0xfffef7, shadeBlue=0xd5e4ea, blush=0xf25238, ink=0x243545
 const rad=PI/180
 function crane(scene,x,z,angle,size,drinks){
+  const sense=listen(6.33,drinks?.195:.104,1.42)
   const root=new T.Group()
   root.position.set(x,0,z*Z_SCALE)
   root.rotation.y=angle
@@ -145,6 +147,9 @@ function crane(scene,x,z,angle,size,drinks){
     root.position.set(x+length*cos(angle),0,z*Z_SCALE-length*sin(angle))
     stride.value.set((v-center)*amplitude/size,.162*(a.arch+d.arch),(w-center)*amplitude/size,.164*(b.arch+c.arch))
     pose(dip,phase)
+    const cue=sense(root.position.x,root.position.z,angle)
+    head.rotation.y+=.43*cue.turn*(1-dip)
+    head.rotation.z-=.214*cue.alert*(1-dip)
     for(const side of [-1,1]){
       const k=side<0?0:1
       const fx=(side*(drinks?.141:.064)+(side>0?stride.value.x:stride.value.z))*size

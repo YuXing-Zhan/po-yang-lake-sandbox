@@ -1,3 +1,4 @@
+import {lakeWind,windAt} from './wind.js'
 import * as T from 'three'
 import {Shapes,rgb} from './craft.js'
 import {vec,cos,sin,tau,rand,seedShapes,uniforms,ground,Z_SCALE} from './land.js'
@@ -43,7 +44,11 @@ function egret(scene,i){
     root.position.set(5.63+1.31*i+1.56*cos(arc),3.82-i*.52+.111*sin(2*b)+.073*sin(4*b),-9.034-.78*i+.84*sin(arc))
     root.rotation.order='YZX'
     root.rotation.y=-Math.atan2(.84*cos(arc),-1.56*sin(arc))
-    const effort=Math.max(0,.37+.63*sin(2*b))**1.52
+    const draft=windAt(root.position.x,root.position.z,root.position.y,a)
+    const effort=Math.max(0,.37+.63*sin(2*b))**1.52*(1-.38*draft)
+    root.position.y+=.168*draft
+    root.position.x+=.103*draft
+    root.position.z+=.059*draft
     const stroke=(i?12:10)*b+.43*sin(2*b)
     const bank=.096+.272*cos(arc)**4
     root.rotation.z=.065*cos(b*2)+.062*cos(4*b)-.024*effort*sin(stroke)
@@ -77,15 +82,19 @@ function pollen(scene){
     uniforms:{clockSec:uniforms.clockSec,screenHeight:{value:900}},
     transparent:true,depthWrite:false,
     vertexShader:`
+    ${lakeWind}
     attribute float phase;
     uniform float clockSec,screenHeight;varying float opacity;
     void main(){
       float t=clockSec*.62831853;
       vec3 p=position;
-      p.x+=.29*sin(t+phase);p.y+=.148*cos(t*2.+phase);p.z+=.165*cos(t+phase);
+      float gust=windAt(p.xz,p.y,t-.1);
+      p.xz+=vec2(.867,.498)*(.63*gust+.14*sin(t+phase));
+      p.z+=.11*cos(t+phase);
+      p.y+=.18*gust+.148*cos(t*2.+phase);
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       gl_PointSize=clamp(.023*screenHeight*projectionMatrix[1][1],1.2,12.);
-      opacity=.61*pow(.5+.5*cos(2.*t+phase),2.);
+      opacity=(.38+.35*gust)*pow(.5+.5*cos(2.*t+phase),2.);
     }`,
     fragmentShader:`varying float opacity;
     void main(){
